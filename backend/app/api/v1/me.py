@@ -6,7 +6,7 @@ from sqlalchemy import select, func, delete
 from sqlalchemy.orm import Session, selectinload
 from app.core.db import get_db
 from app.core.deps import current_user
-from app.models import User, UserJob, SavedSearch, Notification, Job
+from app.models import User, UserJob, SavedSearch, Notification, Job, MailEvent
 from app.services import jobs_service, search_service as ss, alert_service, tracking_service as ts, tailor_service
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -23,8 +23,14 @@ class StageIn(BaseModel):
 def pipeline(db: Session = Depends(get_db), user: User = Depends(current_user)):
     rows = db.execute(select(UserJob, Job).join(Job, Job.id == UserJob.job_id).where(UserJob.user_id == user.id).options(selectinload(Job.company), selectinload(Job.skills)).order_by(UserJob.updated_at.desc())).all()
     out = []; from app.services import fit_service as fs; ai = fs.scores_for(db, user.id, [j.id for _, j in rows])
+    from app.services.gmail_service import web_link
+    mails: dict[int, list] = {}          # extracted facts of the e-mails linked to each pipeline job, newest first
+    for m in db.scalars(select(MailEvent).where(MailEvent.user_id == user.id, MailEvent.job_id.in_([j.id for _, j in rows]), MailEvent.status != "dismissed")
+                        .order_by(MailEvent.received_at.desc().nullslast(), MailEvent.id.desc())):
+        mails.setdefault(m.job_id, []).append({"id": m.id, "subject": m.subject, "sender": m.sender, "received_at": m.received_at, "category": m.category, "summary": m.summary,
+                                               "status": m.status, "link": web_link(m.message_id)})
     for uj, j in rows:
-        o = jobs_service.to_out(j, user, {j.id: uj.stage}, ai=fs.out(ai.get(j.id))).model_dump(mode="json"); o.update(ts.view(uj)); o["updated_at"] = uj.updated_at; out.append(o)
+        o = jobs_service.to_out(j, user, {j.id: uj.stage}, ai=fs.out(ai.get(j.id))).model_dump(mode="json"); o.update(ts.view(uj)); o["updated_at"] = uj.updated_at; o["emails"] = mails.get(j.id, []); out.append(o)
     return {"stages": STAGES, "items": out}
 
 

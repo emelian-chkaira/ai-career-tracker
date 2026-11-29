@@ -5,6 +5,18 @@ The current version is also shown in the app (sidebar, "What's new") and by `GET
 
 To release: add an entry here, then set the same number in `backend/app/version.py` and `frontend/package.json` (a test checks all three agree).
 
+## [1.3.0] - 2026-11-29
+
+### Added
+- Pipeline cards show the latest e-mail linked to the job. "Read e-mail" opens the text, read live from Gmail and not stored.
+- A company filter and a search box on the Pipeline.
+- Gmail can be read for the last 24 hours, 3 days or week.
+
+### Changed
+- Redesigned Pipeline: wider columns, empty stages folded into thin strips, clearer cards.
+- Jobs you have applied for leave the Jobs and Internships lists; they stay in the Pipeline.
+- Filters, scroll position and the open job are remembered while the browser tab is open.
+
 ## [1.2.0] - 2026-11-28
 
 ### Added

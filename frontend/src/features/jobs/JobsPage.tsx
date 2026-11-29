@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigationType, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/features/auth/AuthContext";
 import { api, ApiError } from "@/shared/api/client";
 import type { SearchParams, SearchResult } from "@/shared/api/types";
@@ -25,6 +25,7 @@ import { useSectors } from "@/shared/api/meta";
 import { flag, modeLabel } from "@/shared/lib/geo";
 import { EmptyState } from "@/shared/ui";
 import { CrawlNotice } from "./CrawlNotice";
+import { readPosition, saveFilters, savedFilters, savePosition, useListPosition, viewKey } from "./listState";
 
 const ARR = ["job_type", "domain", "language", "city", "skills", "sector", "country", "region", "work_mode"] as const;
 function fromUrl(search: string, internships: boolean): SearchParams {
@@ -45,13 +46,21 @@ const LEVEL: Record<string, string> = { internship: "Internship", traineeship: "
 
 export function JobsPage({ internships = false }: { internships?: boolean }) {
   const [sp, setSp] = useSearchParams();
-  const params = useMemo(() => fromUrl(sp.toString(), internships), [sp, internships]);
+  // Arriving without filters (side menu, the Jobs / Internships switch) brings back the ones in use. Changes made on the page replace the URL, so clearing stays cleared.
+  const navType = useNavigationType(); const raw = sp.toString();
+  const restore = !raw && navType !== "REPLACE" ? savedFilters(internships) : "";
+  const search = raw || restore;
+  useEffect(() => { if (restore) setSp(restore, { replace: true }); else saveFilters(raw, internships); }, [raw, restore, internships]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const params = useMemo(() => fromUrl(search, internships), [search, internships]);
   const [q, setQ] = useState(params.q ?? ""); const [open, setOpen] = useState<number | null>(null);
   const { user } = useAuth(); const qc = useQueryClient(); const sec = useSectors().data;
   // Signed in: "My feed" (the profile fills every empty filter on the server) unless the URL says scope=all.
   const mine = !!user && params.scope !== "all";
   const feed = useMemo(() => ({ ...params, scope: user ? (mine ? "mine" : "all") : undefined } as SearchParams), [params, user, mine]);
-  const { data, isFetching, error, more, loadingMore, next } = useJobFeed(feed);
+  const { data, isPrevious, isFetching, error, more, loadingMore, next } = useJobFeed(feed);
+  const slot = internships ? "internships" : "jobs"; const view = viewKey(search, !!user);
+  const listRef = useRef<HTMLDivElement>(null); const chosenFor = useRef("");
+  useListPosition({ ref: listRef, slot, view, count: isPrevious ? 0 : data?.items.length ?? 0, busy: isFetching || loadingMore, more: more && !error, next });
   const prof = (data?.query?.profile ?? {}) as { sector?: string[]; country?: string[]; region?: string[]; work_mode?: string[]; cities?: string[]; job_type?: string[]; language?: string[]; sponsor?: boolean };
   const secName = (k: string) => sec?.sectors.find((s) => s.key === k)?.label ?? label(k); const sentinel = useSentinel(next, more);
   const sug = useSuggest(q.split(/\s+/).pop() ?? "");
@@ -110,7 +119,14 @@ export function JobsPage({ internships = false }: { internships?: boolean }) {
     s: () => { if (user && open != null) setStage.mutate({ id: open, stage: "shortlisted" }, { onSuccess: () => toast.success("Shortlisted") }); },
     x: () => { if (open != null) pick(open, !picked.has(open)); },
   });
-  useEffect(() => { if (wide && data?.items.length && (open == null || !data.items.some((j) => j.id === open))) setOpen(data.items[0].id); }, [wide, data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Wide screens show a job beside the list: the one you had open when you come back, else the first. Marking it applied does not jump away from it.
+  useEffect(() => {
+    if (!wide || isPrevious || !data?.items.length) return;
+    const id = `${slot}|${view}`; const has = (x: number | null | undefined) => x != null && data.items.some((j) => j.id === x);
+    if (chosenFor.current !== id) { chosenFor.current = id; const kept = readPosition(slot, view)?.open; setOpen(has(kept) ? kept! : has(open) ? open : data.items[0].id); }
+    else if (open == null) setOpen(data.items[0].id);
+  }, [wide, data, isPrevious, slot, view]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open != null && chosenFor.current === `${slot}|${view}`) savePosition(slot, view, { open }); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
   const sorts: [string, string][] = [...(params.q ? [["", "Relevance"], ["newest", "Newest"]] : [["", "Newest"]]), ...(user ? [["ai_fit", "AI score"]] : [])] as [string, string][];
   const where = mine ? [(prof.sector ?? []).map(secName).join(", "), [...(prof.country ?? []).map((c) => `${flag(c)} ${c}`), ...(prof.region ?? []).map((r) => sec?.regions.find((x) => x.key === r)?.label ?? r)].join(", "), (prof.work_mode ?? []).map(modeLabel).join("/"), (prof.job_type ?? []).map((x) => LEVEL[x] ?? x).join(", ")].filter(Boolean).join(" · ") : "";
   return (<div className={wide ? "jfull" : ""}>
@@ -150,7 +166,7 @@ export function JobsPage({ internships = false }: { internships?: boolean }) {
     </div>
     <Drawer open={filtersOpen} onOpenChange={setFiltersOpen} title="Filters" side="left" size={360}><Filters params={params} facets={data?.facets} onChange={(p) => update(p)} /></Drawer>
     <div className={"layout" + (wide ? "" : " noDetail")} style={{ "--wl": `${pane.width}px` } as React.CSSProperties}>
-      <div className="card list">
+      <div className="card list" ref={listRef}>
         {(params.country?.length || params.region?.length) ? <CrawlNotice country={params.country} region={params.region} /> : mine ? <CrawlNotice /> : null}
         {!data && !error && Array.from({ length: 6 }, (_, i) => <div key={i} className="job"><div className="skel logo" /><div className="grow stack" style={{ gap: 8 }}><div className="skel" style={{ height: 16, width: "70%" }} /><div className="skel" style={{ height: 12, width: "45%" }} /></div></div>)}
         {error && <div className="empty err">{(error as Error).message}</div>}

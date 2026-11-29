@@ -1,18 +1,18 @@
 import { Icon } from "@/shared/ui/Icon";
-import { Menu, usePersisted } from "@/shared/ui/kit";
-import { Logo } from "@/features/jobs/JobCard";
+import { usePersisted } from "@/shared/ui/kit";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/shared/api/client";
-import type { Job } from "@/shared/api/types";
-import { label, ago } from "@/shared/lib/format";
+import { label } from "@/shared/lib/format";
 import { useSetStage } from "@/features/jobs/api";
 import { JobDrawer } from "@/features/jobs/JobDrawer";
-import { FitBadge } from "@/features/fit/FitPanel";
 import { useStats } from "@/features/track/api";
 import { AlertsPage } from "@/features/alerts/AlertsPage";
+import { companiesOf, filterPipeline, type PipeJob } from "./pipeline";
+import { CompanyFilter } from "./CompanyFilter";
+import { EmailDrawer } from "./EmailDrawer";
+import { PipelineCard } from "./PipelineCard";
 
-const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
 const FUNNEL: [string, string][] = [["applied", "Applied"], ["screening", "Recruiter screen"], ["assessment", "Assessment"], ["team_match", "Team match"], ["interview", "Technical interview"], ["final_round", "Final round"], ["offer", "Offer"]];
 
 function Spark({ data }: { data: { day: string; count: number }[] }) {
@@ -36,27 +36,34 @@ function Stats() {
 }
 
 export function PipelinePage() {
-  const { data } = useQuery({ queryKey: ["pipeline"], queryFn: () => api.get<{ stages: string[]; items: Job[] }>("/me/pipeline") });
+  const { data } = useQuery({ queryKey: ["pipeline"], queryFn: () => api.get<{ stages: string[]; items: PipeJob[] }>("/me/pipeline") });
   const set = useSetStage(); const [mins, setMins] = usePersisted<Record<string, boolean>>("pipeline:min", {}); const [view, setView] = useState<"board" | "alerts">("board"); const [open, setOpen] = useState<number | null>(null); const [over, setOver] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]); const [find, setFind] = useState(""); const [mailOf, setMailOf] = useState<number | null>(null);
   if (!data) return <p className="muted">Loading…</p>;
   const stages = data.stages.filter((s) => s !== "skipped");
+  const onBoard = data.items.filter((j) => stages.includes(j.stage ?? ""));
+  const shown = filterPipeline(onBoard, picked, find);
+  const filtered = !!picked.length || !!find.trim();
+  const mailJob = data.items.find((j) => j.id === mailOf);
   const drop = (s: string, e: React.DragEvent) => { e.preventDefault(); setOver(null); const id = Number(e.dataTransfer.getData("text/plain")); const j = data.items.find((x) => x.id === id); if (j && j.stage !== s) set.mutate({ id, stage: s }); };
   return (<div className="pfull"><div className="row" style={{ alignItems: "center" }}><h1 style={{ margin: 0 }} className="ph-title"><span className="ph-icon" aria-hidden><Icon name="pipeline" size={17} /></span>Pipeline</h1><span className="muted small">Drag a card to move it. Every change is kept in that job's timeline.</span>
       <div className="seg right" role="tablist" aria-label="Pipeline view"><button role="tab" aria-selected={view === "board"} className={view === "board" ? "on" : ""} onClick={() => setView("board")}>Board</button><button role="tab" aria-selected={view === "alerts"} className={view === "alerts" ? "on" : ""} onClick={() => setView("alerts")}>Saved searches & alerts</button></div></div>
     {view === "alerts" ? <div className="pscroll"><AlertsPage /></div> : <>
     <Stats />
     {!data.items.length && <div className="card empty">Open a job and choose a pipeline stage to start tracking.</div>}
-    <div className="board">{stages.map((s) => { const items = data.items.filter((j) => j.stage === s); const isMin = !!mins[s]; return (
-      <div key={s} className={`col kcol st-${s}${over === s ? " over" : ""}${isMin ? " min" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(s); }} onDragLeave={() => setOver((o) => (o === s ? null : o))} onDrop={(e) => drop(s, e)}>
-        <button className="kcol-hd" onClick={() => setMins({ ...mins, [s]: !isMin })} aria-expanded={!isMin} aria-label={`${isMin ? "Expand" : "Minimise"} ${label(s)}`}><i className="dot" /><b>{label(s)}</b><span className="n">{items.length}</span><span className="chev" aria-hidden>{isMin ? "▸" : "▾"}</span></button>
-        {!isMin && <div className="kcol-bd">{!items.length && <div className="small muted kcol-empty">Drop a job here</div>}
-        {items.map((j) => { const due = !!j.follow_up_at && new Date(j.follow_up_at) <= new Date(); return (
-          <div key={j.id} className="pcard" draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", String(j.id))}>
-            <div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}><Logo c={j.company} />
-              <div className="grow" style={{ minWidth: 0 }}><a href="#" className="pt" onClick={(e) => { e.preventDefault(); setOpen(j.id); }}>{j.title}</a><div className="small muted">{j.company.name} · {ago((j as { updated_at?: string }).updated_at)}</div></div>
-              <Menu label={`Actions for ${j.title}`} trigger="⋯" items={[{ label: "Open details", onSelect: () => setOpen(j.id) }, ...data.stages.filter((x) => x !== j.stage).map((x) => ({ label: `Move to ${label(x)}`, onSelect: () => set.mutate({ id: j.id, stage: x }) }))]} /></div>
-            <div className="pchips"><FitBadge ai={j.ai} />{j.follow_up_at && <span className={`chip ${due ? "bad" : "plain"}`} title={j.follow_up_note ?? ""}>⏰ {due ? "due " : ""}{day(j.follow_up_at)}</span>}</div></div>); })}</div>}</div>); })}</div>
+    {!!onBoard.length && <div className="pl-bar">
+      <CompanyFilter companies={companiesOf(onBoard)} selected={picked} onChange={setPicked} />
+      <input type="search" placeholder="Search title, company or e-mail subject" aria-label="Search your pipeline" value={find} onChange={(e) => setFind(e.target.value)} />
+      <span className="small muted">{filtered ? `${shown.length} of ${onBoard.length}` : onBoard.length} {onBoard.length === 1 ? "job" : "jobs"}</span>
+      {filtered && <button type="button" className="linkbtn" onClick={() => { setPicked([]); setFind(""); }}>Clear filters</button>}
+    </div>}
+    <div className="pl-board">{stages.map((s) => { const items = shown.filter((j) => j.stage === s); const isMin = mins[s] ?? !items.length; return (
+      <div key={s} className={`pl-col st-${s}${over === s ? " over" : ""}${isMin ? " min" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(s); }} onDragLeave={() => setOver((o) => (o === s ? null : o))} onDrop={(e) => drop(s, e)}>
+        <button className="pl-col-hd" onClick={() => setMins({ ...mins, [s]: !isMin })} aria-expanded={!isMin} aria-label={`${isMin ? "Expand" : "Minimise"} ${label(s)}`}><i className="dot" /><b>{label(s)}</b><span className="n">{items.length}</span></button>
+        {!isMin && <div className="pl-col-bd">{!items.length && <div className="small muted pl-empty">Drop a job here</div>}
+          {items.map((j) => <PipelineCard key={j.id} job={j} stages={data.stages} onOpen={() => setOpen(j.id)} onMail={() => setMailOf(j.id)} onMove={(stage) => set.mutate({ id: j.id, stage })} />)}</div>}</div>); })}</div>
     </>}
+    {mailJob && <EmailDrawer job={mailJob} onClose={() => setMailOf(null)} />}
     {open != null && <JobDrawer id={open} onClose={() => setOpen(null)} />}
   </div>);
 }

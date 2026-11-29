@@ -6,7 +6,7 @@ import { SEARCH_MODES } from "./Filters";
 import { CountryPicker } from "./CountryPicker";
 
 /** One pill that opens a small popover (LinkedIn / Indeed style). The pill shows the current choice and turns blue when a filter is on. */
-function Pill({ name, value, on, children }: { name: string; value?: string; on: boolean; children: React.ReactNode }) {
+export function Pill({ name, value, on, children }: { name: string; value?: string; on: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const down = (e: MouseEvent) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; };

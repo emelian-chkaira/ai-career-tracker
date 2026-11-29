@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import { label } from "@/shared/lib/format";
-import { Drawer, Splitter, usePane } from "@/shared/ui/kit";
+import { Drawer, Splitter, usePane, usePersisted } from "@/shared/ui/kit";
 import { useShortcuts } from "@/shared/lib/useShortcuts";
 import { AiPanel, type AiSettings, errText } from "@/features/ai/AiPanel";
 
@@ -14,7 +14,7 @@ type Events = { items: Ev[]; counts: { category: Record<string, number>; status:
 type Prog = { phase?: string; scanned?: number; total?: number; found?: number; skipped?: number; duplicate?: number; ai_failed?: number; ai_error?: string };
 
 const CATS = ["application_received", "interview_invite", "assessment", "offer", "rejection", "recruiter_outreach"];
-const COLOR: Record<string, string> = { application_received: "#3b82f6", interview_invite: "#8b5cf6", assessment: "#f59e0b", offer: "#10b981", rejection: "#ef4444", recruiter_outreach: "#06b6d4" };
+export const COLOR: Record<string, string> = { application_received: "#3b82f6", interview_invite: "#8b5cf6", assessment: "#f59e0b", offer: "#10b981", rejection: "#ef4444", recruiter_outreach: "#06b6d4" };
 const hue = (t: string) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
 const when = (iso?: string | null) => { if (!iso) return "never"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
@@ -44,7 +44,7 @@ function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi:
   const accs = useQuery({ queryKey: ["mail-accounts"], queryFn: () => api.get<Account[]>("/mail/accounts") });
   const gm = useQuery({ queryKey: ["gmail-status"], queryFn: () => api.get<{ configured: boolean; redirect_uri: string }>("/mail/gmail/status"), staleTime: Infinity });
   const [msg, setMsg] = useState(""); const [prog, setProg] = useState<Prog | null>(null); const [state, setState] = useState<"idle" | "running" | "done" | "failed">("idle");
-  const [days, setDays] = useState(60); const [consent, setConsent] = useState(false); const [auto, setAuto] = useState(false);
+  const [days, setDays] = usePersisted("inbox:days", 60); const [consent, setConsent] = useState(false); const [auto, setAuto] = useState(false);
   const a = accs.data?.[0];
   const usesExternalAi = !!ai?.provider && ai.provider !== "ollama";
   const refresh = () => { qc.invalidateQueries({ queryKey: ["mail-accounts"] }); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
@@ -93,7 +93,7 @@ function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi:
         <span className="avatar" style={{ flex: "none" }}>{a.username[0]?.toUpperCase()}</span>
         <div style={{ flex: 1, minWidth: 200 }}><b>{a.username}</b> {a.last_error ? <span className="chip warn" style={{ margin: 0 }}>● needs reconnecting</span> : <span className="chip ok" style={{ margin: 0 }}>● connected</span>}
           <div className="small muted">{a.last_error ? <span className="err">{a.last_error}</span> : `last read ${when(a.last_sync_at)}`}</div></div>
-        <select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="How far back to read" disabled={state === "running"}>{[[14, "Last 2 weeks"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"], [180, "Last 6 months"], [365, "Last year"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+        <select value={days} onChange={(e) => setDays(+e.target.value)} aria-label="How far back to read" disabled={state === "running"}>{[[1, "Last 24 hours"], [3, "Last 3 days"], [7, "Last week"], [14, "Last 2 weeks"], [30, "Last 30 days"], [60, "Last 60 days"], [90, "Last 90 days"], [180, "Last 6 months"], [365, "Last year"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
         <button className={"btn" + (a.last_error ? " ghost" : "")} disabled={state === "running" || needAi || (usesExternalAi && !consent)} onClick={run}>{state === "running" ? "Reading…" : "Sync now"}</button>
         <button className={"btn small" + (a.last_error ? "" : " ghost")} disabled={!gm.data?.configured} onClick={connect} title="Sign in to Google again; keeps your synced events">Reconnect</button>
         <button className="btn ghost small" onClick={disconnect}>Disconnect</button>

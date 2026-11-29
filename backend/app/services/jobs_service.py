@@ -5,6 +5,9 @@ from app.crawler import scoring, thresholds, search as onto
 from app.models import Job, User, UserJob, JobScore
 from app.schemas.job import JobOut, CompanyMini, SearchOut
 from . import search_service as ss, fit_service as fs
+from .tracking_service import STAGES
+
+APPLIED_OR_LATER = tuple(s for s in STAGES if s not in ("shortlisted", "skipped"))
 
 
 def _salary(j: Job, profile: dict | None):
@@ -71,6 +74,9 @@ def search(db: Session, p: ss.SearchParams, user: User | None = None) -> SearchO
     res = ss.run(db, p)
     res["info"]["profile"] = applied
     ids = res["ids"]
+    if user and not p.company_id:                        # already applied for: it lives in the Pipeline, not in the lists to browse (a company's page still shows all)
+        done = set(db.scalars(select(UserJob.job_id).where(UserJob.user_id == user.id, UserJob.stage.in_(APPLIED_OR_LATER))))
+        if done: ids = [i for i in ids if i not in done]
     if res["sort"] == "fit" and user:                    # personalised order: needs the candidate rows
         cand = db.scalars(select(Job).where(Job.id.in_(ids[:1500])).options(selectinload(Job.company))).all()
         fits = {j.id: scoring.fit(j.title, j.description or "", j.location or "", j.job_type, j.language, user.profile, j.sector)[0] for j in cand}

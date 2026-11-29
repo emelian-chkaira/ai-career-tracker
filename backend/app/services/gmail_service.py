@@ -3,7 +3,7 @@ Messages are read with the Gmail API (messages.list / messages.get) - nothing is
 import base64, time, datetime as dt
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parseaddr
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 import httpx, jwt
 from app.core.config import settings
 from app.services.mail_service import MailError, MAX_BODY, html_to_text
@@ -78,7 +78,7 @@ def _walk(part: dict, out: dict):
     for sub in part.get("parts", []) or []: _walk(sub, out)
 
 
-def _from_api(m: dict) -> dict:
+def _from_api(m: dict, max_body: int = MAX_BODY) -> dict:
     """Gmail API message (format=full) -> the same dict shape the .eml parser produces. Text parts only; attachments are ignored."""
     hdr = {h["name"].lower(): h["value"] for h in m.get("payload", {}).get("headers", [])}
     parts: dict = {}; _walk(m.get("payload", {}), parts)
@@ -87,7 +87,30 @@ def _from_api(m: dict) -> dict:
     try: when = dt.datetime.fromtimestamp(int(m["internalDate"]) / 1000, dt.timezone.utc)
     except Exception: when = None
     return {"message_id": (hdr.get("message-id") or f"gmail-{m['id']}").strip()[:300], "sender": (f"{name} <{addr}>" if name else addr)[:300], "sender_addr": addr.lower(),
-            "subject": hdr.get("subject", "")[:400], "date": when, "body": (body or "").strip()[:MAX_BODY]}
+            "subject": hdr.get("subject", "")[:400], "date": when, "body": (body or "").strip()[:max_body]}
+
+
+READ_BODY = 30000
+
+
+def web_link(message_id: str) -> str:
+    """Where Gmail itself shows this message."""
+    if message_id.startswith("gmail-"): return "https://mail.google.com/mail/u/0/#all/" + quote(message_id[6:], safe="")
+    return "https://mail.google.com/mail/u/0/#search/rfc822msgid%3A" + quote(message_id.strip().strip("<>"), safe="")
+
+
+def read(refresh_token: str, message_id: str) -> dict | None:
+    """One message, fetched live to show it on screen (the text is never stored). None when the mailbox no longer has it."""
+    own_id = message_id[6:] if message_id.startswith("gmail-") else ""
+    header_id = "" if own_id else message_id.strip().strip("<>")
+    if own_id and not own_id.isalnum(): return None
+    if not own_id and (not header_id or any(c.isspace() for c in header_id)): return None      # the sender chose this value: no extra search words
+    tok = access_token(refresh_token)
+    if not own_id:
+        found = _get("/messages", tok, q=f"rfc822msgid:{header_id}", maxResults=1).get("messages", [])
+        if not found: return None
+        own_id = found[0]["id"]
+    return _from_api(_get(f"/messages/{own_id}", tok, format="full"), READ_BODY)
 
 
 def fetch(refresh_token: str, days: int = 60, limit: int = 400) -> list[dict]:

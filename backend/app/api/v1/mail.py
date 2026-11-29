@@ -1,7 +1,7 @@
 """AI settings, the connected Gmail account (Google OAuth) and the extracted job e-mails (accept / dismiss / edit) of the signed-in user."""
 import threading
 from fastapi.responses import RedirectResponse
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -203,6 +203,22 @@ def _event(db: Session, user: User, eid: int) -> MailEvent:
     e = db.get(MailEvent, eid)
     if not e or e.user_id != user.id: raise HTTPException(404)
     return e
+
+
+@router.get("/events/{eid}/message", summary="The e-mail itself, read live from Gmail (never stored)")
+def event_message(eid: int, response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    e = _event(db, user, eid)
+    accounts = db.scalars(select(MailAccount).where(MailAccount.user_id == user.id, MailAccount.provider == "gmail")).all()
+    if not accounts: raise HTTPException(409, "Connect Gmail in the Inbox to read this e-mail here.")
+    error = None
+    for a in sorted(accounts, key=lambda a: a.id != e.account_id):          # the mailbox it came from first
+        try: msg = gm.read(unseal(a.secret_enc) or "", e.message_id)
+        except ms.MailError as x: error = str(x); continue
+        if msg:
+            response.headers["Cache-Control"] = "no-store"
+            return {"subject": msg["subject"], "sender": msg["sender"], "date": msg["date"], "body": msg["body"]}
+    if error: raise HTTPException(502, error)
+    raise HTTPException(404, "This e-mail is no longer in your mailbox.")
 
 
 @router.patch("/events/{eid}", summary="Correct what the classifier got wrong")

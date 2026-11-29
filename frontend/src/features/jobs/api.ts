@@ -10,11 +10,13 @@ export function useJobFeed(p: SearchParams) {
   const { page: _drop, ...base } = p; void _drop;
   const q = useInfiniteQuery({
     queryKey: ["jobs", base], initialPageParam: 1, placeholderData: keepPreviousData,
+    // coming back to the list must find it as it was left: keep the loaded pages for a while and do not reshuffle them on every return
+    staleTime: 5 * 60_000, gcTime: 30 * 60_000, refetchOnWindowFocus: false,
     queryFn: ({ pageParam }) => api.get<SearchResult>("/jobs", { ...base, page: pageParam } as Record<string, unknown>),
     getNextPageParam: (last) => (last.page * last.limit < last.total ? last.page + 1 : undefined) });
   const first = q.data?.pages[0];
   const data: SearchResult | undefined = first && { ...first, items: q.data!.pages.flatMap((x) => x.items) };
-  return { data, isFetching: q.isFetching, loadingMore: q.isFetchingNextPage, error: q.error, more: !!q.hasNextPage, next: () => { if (q.hasNextPage && !q.isFetching) q.fetchNextPage(); } };
+  return { data, isPrevious: q.isPlaceholderData, isFetching: q.isFetching, loadingMore: q.isFetchingNextPage, error: q.error, more: !!q.hasNextPage, next: () => { if (q.hasNextPage && !q.isFetching) q.fetchNextPage(); } };
 }
 /** Opening a job can reveal its posting date (read from the employer's page): the cards already on screen must say the same. */
 export function useJob(id: number | null) {
