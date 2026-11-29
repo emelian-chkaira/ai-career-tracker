@@ -20,9 +20,6 @@
 @media(min-width:901px){
   .pfull{height:calc(100dvh - 20px);display:flex;flex-direction:column;gap:10px;min-height:520px}
   .main:has(.pfull){padding-bottom:22px}
-  .pfull .board{flex:1;min-height:0;align-items:stretch;padding-bottom:4px}
-  .pfull .kcol{min-height:0;max-height:100%}.pfull .kcol-bd{overflow-y:auto;min-height:0}
-  .pfull .kcol.min{align-self:start}
 }
 @media(max-width:900px){.pfull{display:flex;flex-direction:column;gap:10px}}
 
