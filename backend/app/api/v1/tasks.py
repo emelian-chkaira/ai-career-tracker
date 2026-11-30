@@ -2,10 +2,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.usecases import tasks as uc
+from app.schemas.responses import PublicTask, doc
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
 
-@router.get("/{tid}", summary="Progress of a queued task (e.g. a live search)")
+@router.get("/{tid}", summary="Progress of a queued task (e.g. a live search)", responses=doc(PublicTask))
 def task(tid: int, db: Session = Depends(get_db)):
     return uc.task(tid=tid, db=db)

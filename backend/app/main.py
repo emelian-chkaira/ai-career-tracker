@@ -11,6 +11,7 @@ from app.core import observability, ratelimit
 from app.core.deps import client_ip
 from app.core.errors import AppError
 from app.api.v1 import api
+from app.schemas.responses import Health, doc
 
 observability.configure_logging()
 HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
@@ -48,11 +49,11 @@ async def guard(request: Request, call_next):
 app.middleware("http")(observability.trace)         # added last, so it wraps everything above
 
 
-@app.get("/healthz")
+@app.get("/healthz", responses=doc(Health))
 def healthz(): return {"ok": True}
 
 
-@app.get("/readyz")
+@app.get("/readyz", responses=doc(Health))
 def readyz():
     ping()
     return {"ok": True}

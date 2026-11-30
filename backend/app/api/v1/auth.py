@@ -9,6 +9,7 @@ from app.schemas.auth import RegisterIn, LoginIn, RefreshIn, TokenOut, UserOut, 
 from app.services import auth_service as svc, account_service as acct, google_service, firebase_service as fb
 from app.usecases import auth as uc
 from app.usecases.auth import COOKIE, _flush_mail
+from app.schemas.responses import AuthConfig, Ok, SentOut, doc
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -69,7 +70,7 @@ def change_password(body: PasswordChangeIn, user: User = Depends(current_user), 
     return uc.change_password(body=body, user=user, db=db)
 
 
-@router.post("/verify/send", status_code=202)
+@router.post("/verify/send", status_code=202, responses=doc(SentOut, 202))
 def resend_verification(request: Request, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
     # its own limit per account (not the sign-in limit per address), so a fresh sign-up can resend straight away
     if not ratelimit.allow("verify-mail:" + str(user.id), 3, 600): raise HTTPException(429, "we already sent a few e-mails; check your spam folder or try again in 10 minutes")
@@ -83,7 +84,7 @@ def verify_email(body: TokenIn, request: Request, db: Session = Depends(get_db))
     _limit(request); return fb.verify(db, body.token) if settings.firebase_on else acct.verify(db, body.token)
 
 
-@router.post("/forgot", status_code=202)
+@router.post("/forgot", status_code=202, responses=doc(Ok, 202))
 def forgot_password(body: EmailIn, request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
     _limit(request)
     if settings.firebase_on: fb.forgot(body.email)
@@ -96,7 +97,7 @@ def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db
     _limit(request); fb.reset(db, body.token, body.new_password) if settings.firebase_on else acct.reset(db, body.token, body.new_password)
 
 
-@router.get("/config")
+@router.get("/config", responses=doc(AuthConfig))
 def auth_config(db: Session = Depends(get_db)):
     return uc.auth_config(db=db)
 

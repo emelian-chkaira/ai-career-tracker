@@ -10,15 +10,20 @@ os.environ.pop("DATABASE_URL_UNPOOLED", None)   # it outranks DATABASE_URL: test
 os.environ["DATABASE_URL"] = f"postgresql+psycopg://careers:careers@localhost:5433/{DB}"
 os.environ.update(CAREERS_DATA_DIR=os.path.join(os.path.dirname(__file__), ".tmp-data"), CAREERS_KEEP_DOMAINS="", CAREERS_FIELDS_MODE="all", CAREERS_ADMIN_EMAILS="admin@example.com", CAREERS_FIRST_USER_ADMIN="0", CAREERS_RATE_LIMIT_PER_MIN="0", CAREERS_AUTH_RATE_LIMIT_PER_MIN="0")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(1, os.path.dirname(__file__))
 
 import pytest
 from sqlalchemy import text
 from app.core.db import engine, Base
 import app.models  # noqa
+import contracts
 
 with engine.begin() as conn:
     conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector")); conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
 Base.metadata.create_all(engine)
+
+
+contracts.install()          # every successful answer in every test must match the documented shape
 
 
 @pytest.fixture()

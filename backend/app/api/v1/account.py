@@ -6,12 +6,12 @@ from app.core.deps import current_user
 from app.models import User
 from app.usecases import account as uc
 from app.schemas.account import DeleteIn
-from app.schemas.responses import DeviceSession, doc
+from app.schemas.responses import AccountExport, DeviceSession, doc
 
 router = APIRouter(prefix="/me", tags=["account"])
 
 
-@router.get("/export", summary="Download everything we store about you as JSON (no passwords, tokens or API keys)")
+@router.get("/export", summary="Download everything we store about you as JSON (no passwords, tokens or API keys)", responses=doc(AccountExport))
 def export(response: Response, db: Session = Depends(get_db), user: User = Depends(current_user)):
     response.headers["Content-Disposition"] = 'attachment; filename="career-tracker-export.json"'
     return uc.export(db=db, user=user)

@@ -1,7 +1,10 @@
-"""Real answers must match the documented shapes in app/schemas/responses.py, with no field missing from the documentation."""
+"""Real answers must match the documented shapes in app/schemas/responses*.py, with no field missing from the documentation.
+`contracts.py` checks this for every request any test makes; here every operation must have such a shape, and the main ones are exercised."""
 import datetime as dt
 
 from pydantic import TypeAdapter
+
+import contracts
 
 from app.models import Job, MailAccount, MailEvent, Notification, User
 from app.schemas import responses as r
@@ -44,3 +47,8 @@ def test_documented_shapes_match_real_answers(client, make_user, db):
     assert _check(list[r.CrawlTaskOut], client.get("/api/v1/admin/tasks", headers=h))
     assert _check(list[r.AdminUserOut], client.get("/api/v1/admin/users", headers=h))
     assert _check(r.VersionOut, client.get("/api/v1/version"))["changelog"]
+
+
+def test_every_operation_documents_its_success_answer():
+    undocumented = [f"{method} {c.path}" for c in contracts.operations() for method in c.methods if not contracts.documented(c)]
+    assert not undocumented, undocumented
