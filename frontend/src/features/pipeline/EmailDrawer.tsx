@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { label } from "@/shared/lib/format";
 import { Drawer } from "@/shared/ui/kit";
 import { errText } from "@/features/ai/AiPanel";
 import { COLOR } from "@/features/inbox/InboxPage";
 import type { PipeEmail, PipeJob } from "./pipeline";
+import { getMailEventMessage } from "./api";
 
 export const mailDay = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 
 /** The e-mail itself, asked from Gmail only when opened. The app does not keep the text. */
 function Letter({ mail }: { mail: PipeEmail }) {
-  const q = useQuery({ queryKey: ["mail-message", mail.id], retry: false, staleTime: 300_000, queryFn: () => api.get<{ subject?: string; sender?: string; body: string }>(`/mail/events/${mail.id}/message`) });
+  const q = useQuery({ queryKey: ["mail-message", mail.id], retry: false, staleTime: 300_000, queryFn: () => getMailEventMessage(mail.id) });
   return (
     <article className="pl-letter">
       <h3>{mail.subject || "(no subject)"}</h3>

@@ -1,6 +1,6 @@
 """E-mail verification and password reset: single-use hashed tokens, mails queued in the outbox and sent right away."""
 import hashlib, secrets, datetime as dt
-from fastapi import HTTPException
+from app.core.errors import AppError
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.core.config import settings
@@ -43,9 +43,9 @@ def send_reset(db: Session, email: str):
 
 def _consume(db: Session, raw: str, kind: str) -> User:
     t = db.scalar(select(AuthToken).where(AuthToken.token_hash == _h(raw), AuthToken.kind == kind))
-    if not t or t.used_at or t.expires_at < now(): raise HTTPException(400, "this link is invalid or has expired")
+    if not t or t.used_at or t.expires_at < now(): raise AppError(400, "this link is invalid or has expired")
     t.used_at = now(); u = db.get(User, t.user_id)
-    if not u or not u.is_active: raise HTTPException(400, "this link is invalid or has expired")
+    if not u or not u.is_active: raise AppError(400, "this link is invalid or has expired")
     return u
 
 

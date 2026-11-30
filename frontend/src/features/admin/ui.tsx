@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useInfiniteQuery, keepPreviousData } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
+import { getAdminPage, getText } from "./api";
 import { useSentinel } from "@/shared/lib/useSentinel";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -44,7 +44,7 @@ export function ActionButton({ run, children, className = "btn small", disabled,
 /** Endless admin list: loads the next 25 rows as you scroll. Any change to `params` starts again at the top. */
 export function useAdminList<T>(key: string, path: string, params: Record<string, unknown>) {
   const q = useInfiniteQuery({ queryKey: [key, params], initialPageParam: 1, placeholderData: keepPreviousData,
-    queryFn: ({ pageParam }) => api.get<{ items: T[]; total: number }>(path, { ...params, page: pageParam, limit: 25 }),
+    queryFn: ({ pageParam }) => getAdminPage<T>(path, { ...params, page: pageParam, limit: 25 }),
     getNextPageParam: (_l, pages) => (pages.flatMap((p) => p.items).length < pages[0].total ? pages.length + 1 : undefined) });
   const items = q.data?.pages.flatMap((p) => p.items) ?? []; const total = q.data?.pages[0]?.total ?? 0;
   const sentinel = useSentinel(() => { if (q.hasNextPage && !q.isFetching) q.fetchNextPage(); }, !!q.hasNextPage);
@@ -64,8 +64,7 @@ export function useDebounced<T>(v: T, ms = 300): T {
 
 /** Download a file from an authenticated endpoint (a plain link can't send the login header). */
 export async function download(path: string, filename: string, token?: string) {
-  const { request } = await import("@/shared/api/client");
-  const text = await request<string>("GET", path);
+  const text = await getText(path);
   const url = URL.createObjectURL(new Blob([typeof text === "string" ? text : JSON.stringify(text)], { type: "text/csv" }));
   const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url); void token;
 }

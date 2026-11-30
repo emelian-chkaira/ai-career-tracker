@@ -1,26 +1,31 @@
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, Link } from "react-router-dom";
 import { useTheme } from "@/shared/lib/theme";
 import { useAuth } from "@/features/auth/AuthContext";
-import { AuthPage } from "@/features/auth/AuthPage";
 import { ForgotPage, ResetPage, VerifyPage, VerifyBanner, ActionPage } from "@/features/auth/AccountPages";
 import { JobsPage } from "@/features/jobs/JobsPage";
-import { JobPage } from "@/features/jobs/JobPage";
-import { CompaniesPage } from "@/features/companies/CompaniesPage";
 import { useNotifications } from "@/features/alerts/api";
-import { PipelinePage } from "@/features/pipeline/PipelinePage";
-import { CvPage } from "@/features/cv/CvPage";
-import { ProfilePage } from "@/features/profile/ProfilePage";
-import { CrawlerPage } from "@/features/admin/CrawlerPage";
-import { useState } from "react";
+import { useVersion } from "@/features/about/api";
+import { lazy, Suspense, useState, type ComponentType } from "react";
 import { Drawer, Menu, Splitter, Tip, TipProvider, usePane, usePersisted } from "@/shared/ui/kit";
 import { Icon } from "@/shared/ui/Icon";
 import { CommandBar } from "@/shared/ui/CommandBar";
-import { WatchlistPage } from "@/features/companies/WatchlistPage";
 import { Logo } from "@/shared/ui";
-import { InboxPage } from "@/features/inbox/InboxPage";
 import { SetupWizard } from "@/features/onboarding/SetupWizard";
 import { FirstRunGuide } from "@/features/onboarding/FirstRunGuide";
-import { ChangelogPage, useVersion } from "@/features/about/ChangelogPage";
+
+// The job list is the front door and ships with the app; every other page is fetched when it is first opened.
+const page = <M, K extends keyof M>(load: () => Promise<M>, name: K) => lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
+const AuthPage = page(() => import("@/features/auth/AuthPage"), "AuthPage");
+const JobPage = page(() => import("@/features/jobs/JobPage"), "JobPage");
+const CompaniesPage = page(() => import("@/features/companies/CompaniesPage"), "CompaniesPage");
+const WatchlistPage = page(() => import("@/features/companies/WatchlistPage"), "WatchlistPage");
+const PipelinePage = page(() => import("@/features/pipeline/PipelinePage"), "PipelinePage");
+const CvPage = page(() => import("@/features/cv/CvPage"), "CvPage");
+const ProfilePage = page(() => import("@/features/profile/ProfilePage"), "ProfilePage");
+const CrawlerPage = page(() => import("@/features/admin/CrawlerPage"), "CrawlerPage");
+const InboxPage = page(() => import("@/features/inbox/InboxPage"), "InboxPage");
+const ChangelogPage = page(() => import("@/features/about/ChangelogPage"), "ChangelogPage");
+const loading = <p className="muted">Loading…</p>;
 
 const NAV: { group: string; items: { to: string; text: string; icon: string; auth?: boolean; match?: string[] }[] }[] = [
   { group: "Discover", items: [{ to: "/", text: "Jobs", icon: "jobs", match: ["/internships"] }, { to: "/internships", text: "Internships", icon: "intern" }, { to: "/companies", text: "Companies", icon: "company" }, { to: "/sponsors", text: "Visa sponsors", icon: "company" }] },
@@ -62,19 +67,19 @@ function Layout() {
         {user ? <Menu label="Account menu" trigger={<span className="row" style={{ gap: 8, flexWrap: "nowrap" }}><span className="avatar">{(user.name || user.email)[0].toUpperCase()}</span><span className="small email">{user.name || user.email}</span></span>}
           items={[{ label: user.email, onSelect: () => go("/profile") }, { label: "Settings", onSelect: () => go("/profile") }, { label: "CV Studio", onSelect: () => go("/cv") }, { label: "Sign out", onSelect: logout, danger: true }]} />
           : <><Link className="btn ghost small" to="/login">Sign in</Link><Link className="btn small" to="/register">Sign up</Link></>}</div></header>
-      <main className="main"><VerifyBanner /><Outlet /></main></div>
+      <main className="main"><VerifyBanner /><Suspense fallback={loading}><Outlet /></Suspense></main></div>
     <CommandBar /><SetupWizard /></div>);
 }
 function Protected({ admin = false }: { admin?: boolean }) {
   const { user, ready } = useAuth(); const loc = useLocation();
-  if (!ready) return <p className="muted">Loading…</p>;
+  if (!ready) return loading;
   if (!user) return <Navigate to="/login" state={{ from: loc.pathname + loc.search }} replace />;
   if (admin && user.role !== "admin") return <Navigate to="/" replace />;
   return <Outlet />;
 }
 export default function App() {
   return (<TipProvider><FirstRunGuide /><Routes>
-    <Route path="/login" element={<AuthPage mode="login" />} /><Route path="/register" element={<AuthPage mode="register" />} />
+    <Route path="/login" element={<Suspense fallback={loading}><AuthPage mode="login" /></Suspense>} /><Route path="/register" element={<Suspense fallback={loading}><AuthPage mode="register" /></Suspense>} />
     <Route path="/forgot" element={<ForgotPage />} /><Route path="/reset" element={<ResetPage />} /><Route path="/verify" element={<VerifyPage />} /><Route path="/action" element={<ActionPage />} />
     <Route element={<Layout />}>
       <Route index element={<JobsPage />} /><Route path="internships" element={<JobsPage internships />} /><Route path="jobs/:id" element={<JobPage />} /><Route path="companies" element={<CompaniesPage />} /><Route path="sponsors" element={<CompaniesPage sponsors />} />

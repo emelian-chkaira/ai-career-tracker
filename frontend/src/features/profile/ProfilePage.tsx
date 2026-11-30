@@ -1,7 +1,6 @@
 import { Icon } from "@/shared/ui/Icon";
 import { PageHeader } from "@/shared/ui";
 import { useState } from "react";
-import { api } from "@/shared/api/client";
 import { myCountries, openSetup, PlaceStep, RoleStep, SectorStep, SkillsStep } from "@/features/onboarding/SetupWizard";
 import type { Profile } from "@/shared/api/types";
 import { announceCrawl } from "@/features/jobs/CrawlNotice";
@@ -15,6 +14,7 @@ import { deleteStoredCv, useStoredCv } from "@/features/fit/api";
 import { Link } from "react-router-dom";
 import { RrPanel } from "@/features/cv/RrPanel";
 import { useTheme } from "@/shared/lib/theme";
+import { postAuthPassword } from "./api";
 
 export function ProfilePage() {
   const { user } = useAuth();
@@ -35,7 +35,7 @@ export function ProfilePage() {
           <div className="seg" role="group" aria-label="Theme">{(["system", "light", "dark"] as const).map((x) => <button key={x} className={theme === x ? "on" : ""} aria-pressed={theme === x} onClick={() => setTheme(x)}>{x[0].toUpperCase() + x.slice(1)}</button>)}</div></Section></div>) },
       { value: "account", label: "Account & data", content: (<div className="set-col">
         <Section title="Change password" hint="At least 8 characters.">
-          <form className="set-form" onSubmit={async (e) => { e.preventDefault(); try { await api.post("/auth/password", { current_password: cur, new_password: next }); setPmsg("Password changed"); setCur(""); setNext(""); } catch (x) { setPmsg((x as Error).message); } }}>
+          <form className="set-form" onSubmit={async (e) => { e.preventDefault(); try { await postAuthPassword({ current_password: cur, new_password: next }); setPmsg("Password changed"); setCur(""); setNext(""); } catch (x) { setPmsg((x as Error).message); } }}>
             <input type="password" placeholder="Current password" aria-label="Current password" value={cur} onChange={(e) => setCur(e.target.value)} required autoComplete="current-password" />
             <input type="password" placeholder="New password (min 8)" aria-label="New password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required autoComplete="new-password" />
             <button className="btn ghost">Change</button></form>

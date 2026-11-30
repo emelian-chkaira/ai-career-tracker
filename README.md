@@ -120,6 +120,8 @@ Interview invites, assessments, offers, rejections and recruiter messages are re
 
 ## 🏗️ Architecture
 
+**Code layout:** the layers of the backend and the web app, and where a change belongs, are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tests keep those rules from eroding.
+
 **System design:** every part of the system and how they talk.
 
 <p align="center"><img src="docs/media/system-design.png" width="100%" alt="AI Career Tracker system design: clients, Caddy, FastAPI, hybrid search, PostgreSQL, AI layer, task and notification queues, worker, outside world"></p>

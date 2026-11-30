@@ -1,5 +1,5 @@
 """The signed-in user's AI settings (one provider/model/key for the Inbox, fit scoring and CV tailoring)."""
-from fastapi import HTTPException
+from app.core.errors import AppError
 from sqlalchemy.orm import Session
 from app.core.secretbox import unseal
 from app.models import User, UserAiSettings
@@ -34,14 +34,14 @@ def style_block(style: dict | None) -> str:
 def require(db: Session, user: User, consent: bool, what: str, task: str | None = None) -> llm.Cfg:
     """The user's AI config, or a clear 400: no model chosen, or text would leave the server without consent."""
     cfg = cfg_of(db, user, task)
-    if not cfg.configured: raise HTTPException(400, "Choose an AI model first (Profile, AI model, or the Inbox).")
+    if not cfg.configured: raise AppError(400, "Choose an AI model first (Profile, AI model, or the Inbox).")
     if cfg.external and not consent:
-        raise HTTPException(400, f"{what} is sent to {llm.PROVIDERS[cfg.provider]['label']} to be analysed. Confirm with consent=true, or choose a local Ollama model.")
+        raise AppError(400, f"{what} is sent to {llm.PROVIDERS[cfg.provider]['label']} to be analysed. Confirm with consent=true, or choose a local Ollama model.")
     return cfg
 
 
-def http_error(e: llm.LlmError, what: str) -> HTTPException:
+def http_error(e: llm.LlmError, what: str) -> AppError:
     """Map a model failure to an honest HTTP answer: settings problems are 400 (fix them), hiccups are 503 (try again), anything else 502."""
-    if e.kind == "config": return HTTPException(400, f"{what}: check your AI settings. {e}")
-    if e.kind == "transient": return HTTPException(503, f"{what}: the AI provider had a hiccup, try again in a moment. {e}")
-    return HTTPException(502, f"{what}: {e}")
+    if e.kind == "config": return AppError(400, f"{what}: check your AI settings. {e}")
+    if e.kind == "transient": return AppError(503, f"{what}: the AI provider had a hiccup, try again in a moment. {e}")
+    return AppError(502, f"{what}: {e}")

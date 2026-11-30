@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { useAuth } from "@/features/auth/AuthContext";
 import { ActionButton, ago, num, useNotify } from "./ui";
 import { Housekeeping } from "./StorageTab";
+import { deleteAdminTasks, getTaskHistory, postAdminTaskCancel, postAdminTasks, type TaskRecord as Task } from "./api";
 
-type Task = { id: number; kind: string; status: string; progress?: Record<string, unknown>; error?: string | null; created_at: string; finished_at?: string | null };
 type Def = { kind: string; title: string; what: string; note?: string };
 /** Every task you can start by hand, in groups. Short lines: the longer explanation sits in the tooltip. */
 export const GROUPS: { title: string; items: Def[] }[] = [
@@ -36,8 +35,8 @@ function progressText(t: Task) {
 export function TasksPanel() {
   const qc = useQueryClient(); const notify = useNotify(); const [all, setAll] = useState(false); const [find, setFind] = useState(""); const [group, setGroup] = useState("");
   const isAdmin = useAuth().user?.role === "admin";
-  const tasks = useQuery({ queryKey: ["admin-tasks"], refetchInterval: 4000, queryFn: () => api.get<Task[]>("/admin/tasks") });
-  const run = async (t: Def) => { const r = await api.post<{ id: number }>("/admin/tasks", { kind: t.kind }); notify(`Queued “${t.title}” (#${r.id}). The worker starts it within seconds.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
+  const tasks = useQuery({ queryKey: ["admin-tasks"], refetchInterval: 4000, queryFn: () => getTaskHistory() });
+  const run = async (t: Def) => { const r = await postAdminTasks({ kind: t.kind }); notify(`Queued “${t.title}” (#${r.id}). The worker starts it within seconds.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
   const items = tasks.data ?? []; const shown = all ? items : items.slice(0, 8);
   const active = items.filter((t) => t.status === "queued" || t.status === "running" || t.status === "paused").length;
   const f = find.trim().toLowerCase(); const filtering = !!f || !!group;
@@ -62,12 +61,12 @@ export function TasksPanel() {
       </div>
       <div className="card stack">
         <div className="row"><h2 style={{ margin: 0 }}>History</h2>
-          <ActionButton className="btn ghost small right" run={async () => { const r = await api.del<{ removed: number }>("/admin/tasks"); notify(`Removed ${r.removed} finished task(s).`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); }}>Clear finished</ActionButton></div>
+          <ActionButton className="btn ghost small right" run={async () => { const r = await deleteAdminTasks(); notify(`Removed ${r.removed} finished task(s).`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); }}>Clear finished</ActionButton></div>
         <div className="tablewrap"><table className="dtable"><thead><tr><th>#</th><th>Task</th><th>Status</th><th>Progress</th><th>Started</th><th /></tr></thead>
           <tbody>{shown.map((t) => <tr key={t.id}><td>{t.id}</td><td>{t.kind.replace(/_/g, " ")}</td>
             <td><span className={`badge ${t.status === "done" ? "ok" : t.status === "failed" ? "bad" : t.status === "running" ? "warn" : ""}`}>{t.status}</span></td>
             <td className="clip small muted" title={progressText(t)}>{progressText(t)}</td><td className="small muted">{ago(t.created_at)}</td>
-            <td><div className="actions">{(t.status === "queued" || t.status === "running") && <ActionButton className="iconbtn" run={async () => { await api.post(`/admin/tasks/${t.id}/cancel`); notify(`Task #${t.id} stopped.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); }}>Stop</ActionButton>}</div></td></tr>)}
+            <td><div className="actions">{(t.status === "queued" || t.status === "running") && <ActionButton className="iconbtn" run={async () => { await postAdminTaskCancel(t.id); notify(`Task #${t.id} stopped.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); }}>Stop</ActionButton>}</div></td></tr>)}
             {!items.length && <tr><td colSpan={6} className="empty">No tasks yet. Run one above.</td></tr>}</tbody></table></div>
         {items.length > 8 && <button className="linkbtn small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${items.length}`}</button>}
       </div>

@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { api } from "@/shared/api/client";
+import { postCvGaps, type Result, type GapProposal as Proposal } from "./api";
 
 type Block = { title?: string; bullets?: string[]; [k: string]: any };
 type Cv = { summary?: string; skills?: string[]; experience?: Block[]; [k: string]: any };
-interface Proposal { id: string; kind: "skill" | "experience" | "summary"; section: string; term: string; text: string; why: string; index?: number; role?: string }
-interface Result { target: string; label: string; covered: string[]; proposals: Proposal[]; tips: { id: string; text: string }[] }
 const TARGETS: [string, string][] = [["mobile", "Mobile / Flutter"], ["software", "Software engineer"], ["internship", "Internship"]];
 
 /** Missing keywords and missing experience for a target role, as pre-filled editable proposals. Nothing changes until you accept it. */
@@ -14,7 +12,7 @@ export function GapsPanel({ cv, jobId, edit }: { cv: Cv; jobId: string; edit(p: 
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const find = async () => {
     setBusy(true); setErr("");
-    try { const r = await api.post<Result>("/cv/gaps", { cv, target, job_id: useJob && jobId ? +jobId : null }); setRes(r); setText(Object.fromEntries(r.proposals.map((p) => [p.id, p.text]))); setDone({}); }
+    try { const r = await postCvGaps({ cv, target, job_id: useJob && jobId ? +jobId : null }); setRes(r); setText(Object.fromEntries(r.proposals.map((p) => [p.id, p.text]))); setDone({}); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   /** Applies the accepted proposals to a working copy and sends ONE patch, so several accepts never overwrite each other. */

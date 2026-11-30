@@ -47,3 +47,13 @@ export function useSetStage() {
 }
 export const liveSearch = (q: string) => api.post<{ task_id: number }>("/jobs/live-search", {}, { q });
 export const taskStatus = (id: number) => api.get<{ id: number; status: string; progress: Record<string, unknown> | null }>(`/tasks/${id}`);
+
+export type Coverage = { countries: Country[]; worker: { state: string; next_start: string | null; why: string }; active: boolean };
+export type Country = { code: string; name: string; collected: boolean; jobs: number; employers: number; to_read: number; finding: string | null; phase: "off" | "finding_employers" | "reading" | "ready" };
+export type CrawlResult = { added: string[]; discovering: string[]; requested: string[] };
+export interface MailEv { id: number; subject: string | null; sender: string | null; category: string; summary: string | null; received_at: string | null; status: string }
+
+export const getJobsCoverage = (query: Record<string, unknown>) => api.get<Coverage>("/jobs/coverage", query);
+export const postJobsCoverageCollect = (body: unknown) => api.post<CrawlResult>("/jobs/coverage/collect", body);
+export const getMailEvents = (jobId: number) => api.get<{ items: MailEv[] }>(`/mail/events?job_id=${jobId}`);
+export const getJobs = (query: Record<string, unknown>) => api.get<SearchResult>("/jobs", query);

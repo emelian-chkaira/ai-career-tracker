@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.db import engine
 from app.core import ratelimit
 from app.core.deps import client_ip
+from app.core.errors import AppError
 from app.api.v1 import api
 
 log = logging.getLogger("careers")
@@ -29,6 +30,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AI Career Tracker API", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 if settings.cors_list: app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Total-Count"])
+
+
+@app.exception_handler(AppError)
+async def app_error(request: Request, exc: AppError):
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
 
 
 @app.middleware("http")

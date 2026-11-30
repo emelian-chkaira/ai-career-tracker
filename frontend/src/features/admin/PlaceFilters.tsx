@@ -1,16 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { flag, modeLabel } from "@/shared/lib/geo";
 import { useSectors } from "@/shared/api/meta";
 import { BoardIcon, boardName } from "@/shared/ui/BoardIcon";
+import { getAdminFilters } from "./api";
 
-type Opt = { value: string; n: number };
-type Filters = { companies: Record<string, Opt[]>; jobs: Record<string, Opt[]> };
 export type PlaceF = { country?: string; city?: string; source?: string; sector?: string; work_mode?: string };
 
 /** Country, city and source (employer site or a job board) filters for the Companies and Jobs lists; Jobs also by field and work mode. */
 export function PlaceFilters({ kind, value, onChange }: { kind: "companies" | "jobs"; value: PlaceF; onChange(v: PlaceF): void }) {
-  const f = useQuery({ queryKey: ["admin-filters"], staleTime: 60_000, queryFn: () => api.get<Filters>("/admin/filters") }).data?.[kind];
+  const f = useQuery({ queryKey: ["admin-filters"], staleTime: 60_000, queryFn: () => getAdminFilters() }).data?.[kind];
   const sec = useSectors().data; const cname = (c: string) => sec?.countries.find((x) => x.code === c)?.name ?? c;
   const set = (k: keyof PlaceF, v: string) => onChange({ ...value, [k]: v || undefined });
   const boards = (f?.source ?? []).filter((s) => s.value.startsWith("board:"));

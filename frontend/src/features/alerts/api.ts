@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { Notification, SavedSearch, SearchParams } from "@/shared/api/types";
+import type { SearchResult } from "@/shared/api/types";
 
 export const useSavedSearches = () => useQuery({ queryKey: ["searches"], queryFn: () => api.get<SavedSearch[]>("/me/searches") });
 export const useNotifications = (enabled = true) =>
@@ -18,3 +19,5 @@ export function useReadNotifications() {
   const qc = useQueryClient(); const done = () => qc.invalidateQueries({ queryKey: ["notifications"] });
   return { one: useMutation({ mutationFn: (id: number) => api.post(`/me/notifications/${id}/read`), onSuccess: done }), all: useMutation({ mutationFn: () => api.post("/me/notifications/read-all"), onSuccess: done }) };
 }
+
+export const getSearchePreview = (id: number) => api.get<SearchResult>(`/me/searches/${id}/preview`);

@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { label } from "@/shared/lib/format";
 import { ActionButton, num, useNotify } from "./ui";
+import { deleteAdminPerf, getAdminPerf, getFocusPolicy, getScheduleForPerf, putAdminPerf, putAdminPolicy, putAdminSchedule, type Mode, type Perf } from "./api";
 
 const IT = ["mobile", "frontend", "backend", "fullstack", "software", "data", "devops", "security", "qa", "embedded"];
 const EXTRA = ["design", "product"];
-type Mode = "auto" | "manual" | "all";
-type Policy = { keep_domains: string[]; keep_sectors: string[]; saved_domains: string[]; saved_sectors: string[]; fields_mode: Mode; derived: { sectors: string[]; domains: string[]; users: number }; max_job_age_days: number; delete_expired_after_days: number; by_domain: Record<string, number>; by_sector: Record<string, number> };
 const MODES: [Mode, string, string][] = [
   ["auto", "Personalised", "Worked out from what each account chose in setup and what its CV says. A mobile developer gets mobile and software jobs, an architect gets architecture jobs."],
   ["manual", "Manual", "Pick the fields yourself."],
@@ -16,7 +14,7 @@ const MODES: [Mode, string, string][] = [
 /** What to collect. Default: personalised from the accounts' profiles and CVs; nothing outside those fields is stored, and employers that only post other kinds of jobs are visited about once a week. */
 export function FocusCard({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient(); const notify = useNotify();
-  const q = useQuery({ queryKey: ["admin-policy"], queryFn: () => api.get<Policy>("/admin/policy") });
+  const q = useQuery({ queryKey: ["admin-policy"], queryFn: () => getFocusPolicy() });
   const [mode, setMode] = useState<Mode | null>(null); const [doms, setDoms] = useState<string[]>([]); const [secs, setSecs] = useState<string[]>([]); const [find, setFind] = useState("");
   useEffect(() => { if (q.data && mode === null) { setMode(q.data.fields_mode); setDoms(q.data.saved_domains); setSecs(q.data.saved_sectors); } }, [q.data, mode]);
   if (!q.data || mode === null) return <div className="card muted">Loading…</div>;
@@ -24,7 +22,7 @@ export function FocusCard({ isAdmin }: { isAdmin: boolean }) {
   const same = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
   const dirty = mode !== p.fields_mode || (mode === "manual" && (!same(doms, p.saved_domains) || !same(secs, p.saved_sectors)));
   const tog = (l: string[], set: (v: string[]) => void, x: string) => set(l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
-  const save = async () => { await api.put("/admin/policy", { keep_domains: doms, keep_sectors: secs, fields_mode: mode, max_job_age_days: p.max_job_age_days, delete_expired_after_days: p.delete_expired_after_days }); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); await qc.invalidateQueries({ queryKey: ["admin-pipeline"] }); notify(mode === "all" ? "Saved. Every field is stored." : "Saved. From the next scan only your fields are stored.", "ok"); };
+  const save = async () => { await putAdminPolicy({ keep_domains: doms, keep_sectors: secs, fields_mode: mode, max_job_age_days: p.max_job_age_days, delete_expired_after_days: p.delete_expired_after_days }); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); await qc.invalidateQueries({ queryKey: ["admin-pipeline"] }); notify(mode === "all" ? "Saved. Every field is stored." : "Saved. From the next scan only your fields are stored.", "ok"); };
   const fit = (x: string) => !find.trim() || label(x).toLowerCase().includes(find.trim().toLowerCase());
   const sectors = Object.keys({ ...p.by_sector, tech: 1, architecture: 1, engineering: 1, design: 1, finance: 1, sales_marketing: 1, operations: 1, healthcare: 1, education: 1, people_legal: 1, hospitality_retail: 1 }).filter((x) => x !== "other");
   const chips = (l: string[]) => l.length ? l.map((x) => <span key={x} className="chip plain">{label(x)}</span>) : <span className="muted small">everything</span>;
@@ -46,21 +44,19 @@ export function FocusCard({ isAdmin }: { isAdmin: boolean }) {
   </div>);
 }
 
-type Perf = { browser_slots: number; scan_threads: number; page_wait_ms: number; ats_first: boolean; internship_pass: boolean; parallel: number; defaults: { browser_slots: number; scan_threads: number; page_wait_ms: number } };
-type Sched = Record<string, unknown> & { parallel: number };
 
 /** How hard the crawler works. Applied by the running worker within seconds, no restart. */
 export function SpeedCard({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient(); const notify = useNotify();
-  const q = useQuery({ queryKey: ["admin-perf"], queryFn: () => api.get<Perf>("/admin/perf") });
+  const q = useQuery({ queryKey: ["admin-perf"], queryFn: () => getAdminPerf() });
   const [v, setV] = useState<Perf | null>(null);
   useEffect(() => { if (q.data && !v) setV(q.data); }, [q.data, v]);
   if (!v || !q.data) return <div className="card muted">Loading…</div>;
   const set = (p: Partial<Perf>) => setV({ ...v, ...p });
   const dirty = JSON.stringify(v) !== JSON.stringify(q.data);
   const save = async () => {
-    const r = await api.put<Perf>("/admin/perf", v);
-    if (v.parallel !== q.data!.parallel) { const s = await api.get<Sched>("/admin/schedule"); await api.put("/admin/schedule", { ...s, parallel: v.parallel }); }
+    const r = await putAdminPerf(v);
+    if (v.parallel !== q.data!.parallel) { const s = await getScheduleForPerf(); await putAdminSchedule({ ...s, parallel: v.parallel }); }
     setV({ ...r, parallel: v.parallel }); await qc.invalidateQueries({ queryKey: ["admin-perf"] }); await qc.invalidateQueries({ queryKey: ["admin-schedule"] }); notify("Saved. The worker uses it within a few seconds.", "ok");
   };
   const row = (text: string, value: number, unit: string, min: number, max: number, on: (n: number) => void, hint: string, step = 1) => (<label className="small"><div className="row" style={{ justifyContent: "space-between" }}><span>{text}</span><b>{value}{unit}</b></div>
@@ -74,6 +70,6 @@ export function SpeedCard({ isAdmin }: { isAdmin: boolean }) {
     <label className="row small"><input type="checkbox" disabled={!isAdmin} checked={v.ats_first} onChange={(e) => set({ ats_first: e.target.checked })} /> Read employers with a job-system feed first (fast)</label>
     <label className="row small"><input type="checkbox" disabled={!isAdmin} checked={v.internship_pass} onChange={(e) => set({ internship_pass: e.target.checked })} /> Weekly extra pass for internship pages (slow; skipped for employers with no jobs)</label>
     {isAdmin ? <div className="row"><ActionButton className="btn" disabled={!dirty} run={save}>Save speed</ActionButton>{dirty && <button className="btn ghost" onClick={() => setV(q.data!)}>Undo</button>}
-      <ActionButton className="btn ghost" run={async () => { await api.del("/admin/perf"); setV(null); await qc.invalidateQueries({ queryKey: ["admin-perf"] }); notify("Back to the defaults.", "ok"); }}>Defaults</ActionButton></div> : <div className="small muted">Only admins can change this.</div>}
+      <ActionButton className="btn ghost" run={async () => { await deleteAdminPerf(); setV(null); await qc.invalidateQueries({ queryKey: ["admin-perf"] }); notify("Back to the defaults.", "ok"); }}>Defaults</ActionButton></div> : <div className="small muted">Only admins can change this.</div>}
   </div>);
 }

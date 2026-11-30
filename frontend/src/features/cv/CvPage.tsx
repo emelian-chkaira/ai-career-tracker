@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "@/shared/api/client";
 import { uget, uset } from "@/shared/lib/userStore";
 import { useAuth } from "@/features/auth/AuthContext";
-import { useDocs, useRefreshDocs, foldersOf, type DocMeta } from "@/features/fit/api";
+import { useDocs, useRefreshDocs, foldersOf } from "@/features/fit/api";
 import { DocBar } from "./DocBar";
 import { LettersWorkspace } from "./LettersWorkspace";
 import { ChatPanel } from "./ChatPanel";
@@ -14,12 +13,8 @@ import { SectionToggles } from "./SectionsEditor";
 import { RrPanel } from "./RrPanel";
 import { GapsPanel } from "./GapsPanel";
 import { useAiSettings } from "@/features/ai/AiPanel";
+import { deleteDoc, getCvCompilers, getDoc, getDocs, postCvAiTailor, postCvCoverLetter, postCvLatex, postCvPdf, postCvPreview, postCvRxExport, postCvTailor, postDocDefault, postDocs, putDoc, uploadCvExtract, type Extracted, type CvData, type PdfOut, type Tailored, type AiOut } from "./api";
 
-interface CvData { name: string; email: string; phone: string; location: string; links: string[]; summary: string; skills: string[]; languages: string[]; references?: string[]; skill_groups?: unknown; certifications: string[]; order?: string[]; [k: string]: unknown }
-interface Extracted { cv: CvData; latex: string; source?: string }
-interface Tailored { text: string; latex?: string; changes?: string[]; matched: string[]; gaps: string[]; match_score: number; keywords: string[] }
-interface AiOut { cv: CvData; latex: string; changes: { section: string; title: string; before: string; after: string }[]; gaps: string[]; notes: string; job: { title: string; company: string } }
-interface PdfOut { pdf_b64: string; engine: string; bytes: number }
 type Mode = "local" | "public";
 const KEY = "cv-draft";             // per-account browser cache (shared/lib/userStore); the server copy (/me/cv/draft) is the real one
 const load = (): Extracted | null => { try { return JSON.parse(uget(KEY) ?? "null"); } catch { return null; } };
@@ -42,7 +37,7 @@ function CvStudio() {
   const [section, setSection] = useState<"cv" | "cover">("cv"); const [rtab, setRtab] = useState<"ai" | "layout">("ai"); const [incoming, setIncoming] = useState({ text: "", n: 0 });
   const [over, setOver] = useState(false); const fileRef = useRef<HTMLInputElement>(null); const [dirty, setDirty] = useState(false);
 
-  useEffect(() => { api.get<{ local: boolean; ai: boolean }>("/cv/compilers").then((r) => { setLocalOk(r.local); setAiOk(r.ai); if (!r.local) setMode("public"); }).catch(() => setLocalOk(false)); }, []);
+  useEffect(() => { getCvCompilers().then((r) => { setLocalOk(r.local); setAiOk(r.ai); if (!r.local) setMode("public"); }).catch(() => setLocalOk(false)); }, []);
   const { user } = useAuth(); const docsQ = useDocs("cv", !!user); const refreshDocs = useRefreshDocs();
   const [template, setTemplate] = useState(() => uget("cv-template") ?? "mine");
   const [paper, setPaper] = useState(() => uget("cv-paper") ?? "a4");
@@ -55,18 +50,18 @@ function CvStudio() {
     if (!user) return;
     (async () => {
       try {
-        const { docs } = await api.get<{ docs: DocMeta[] }>("/me/docs", { kind: "cv" }); const want = +(uget("cv-active") ?? 0);
+        const { docs } = await getDocs({ kind: "cv" }); const want = +(uget("cv-active") ?? 0);
         const d = docs.find((x) => x.id === want) ?? docs.find((x) => x.is_default) ?? docs[0];
-        if (d) { const r = await api.get<{ data: Extracted & { template?: string; paper?: string } }>(`/me/docs/${d.id}`); openData(d.id, r.data); }
+        if (d) { const r = await getDoc(d.id); openData(d.id, r.data); }
       } catch (e) { setSaveErr(`CV library unavailable (${(e as Error).message.slice(0, 80)}). Restart the backend so it has the latest version.`); } finally { setSynced(true); }
     })();
   }, [user?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const payload = () => ({ ...cv!, template, paper });
-  const saveNow = async () => { if (!user || !cv || !synced) return; if (docId) await api.put(`/me/docs/${docId}`, { data: payload() }); };
+  const saveNow = async () => { if (!user || !cv || !synced) return; if (docId) await putDoc(docId, { data: payload() }); };
   useEffect(() => {
     if (!user || !synced || !cv) return;
     const t = setTimeout(() => {
-      const req = docId ? api.put(`/me/docs/${docId}`, { data: payload() }) : api.post<{ id: number }>("/me/docs", { kind: "cv", name: cv.cv.name ? `${cv.cv.name} CV` : "My CV", data: payload() }).then((r) => { setDocId(r.id); uset("cv-active", String(r.id)); refreshDocs(); });
+      const req = docId ? putDoc(docId, { data: payload() }) : postDocs({ kind: "cv", name: cv.cv.name ? `${cv.cv.name} CV` : "My CV", data: payload() }).then((r) => { setDocId(r.id); uset("cv-active", String(r.id)); refreshDocs(); });
       req.then(() => setSaveErr("")).catch((e) => setSaveErr((e as Error).message));
     }, 1000);
     return () => clearTimeout(t);
@@ -78,7 +73,7 @@ function CvStudio() {
     if (!live || !structured || !localOk) return;
     let stale = false; const t = setTimeout(async () => {
       setPrevBusy(true); setPrevErr("");
-      try { const r = await api.post<PdfOut>("/cv/preview", { cv: cv!.cv, template, paper }); if (!stale) showPdf(r); }
+      try { const r = await postCvPreview({ cv: cv!.cv, template, paper }); if (!stale) showPdf(r); }
       catch (e) { if (!stale) setPrevErr((e as Error).message); } finally { if (!stale) setPrevBusy(false); }
     }, 700);
     return () => { stale = true; clearTimeout(t); };
@@ -101,40 +96,40 @@ function CvStudio() {
     let last: { id: number; r: Extracted } | null = null; const bad: string[] = [];
     for (const f of files) {
       try {
-        const r = await api.upload<Extracted>("/cv/extract", f, { filename: f.name });
-        if (user) { const d = await api.post<{ id: number }>("/me/docs", { kind: "cv", name: f.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Uploaded CV", folder: cur?.folder ?? "", data: { ...r, template, paper } }); last = { id: d.id, r }; }
+        const r = await uploadCvExtract(f, { filename: f.name });
+        if (user) { const d = await postDocs({ kind: "cv", name: f.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Uploaded CV", folder: cur?.folder ?? "", data: { ...r, template, paper } }); last = { id: d.id, r }; }
         else last = { id: 0, r };
       } catch (e) { bad.push(`${f.name}: ${(e as Error).message}`); }
     }
     if (last) { if (last.id) { openData(last.id, { ...last.r, template, paper }); refreshDocs(); } else { setCv(last.r); setTailored(null); setPdf(null); setAi(null); setDirty(false); } }
     if (bad.length) throw new Error(`Could not read ${bad.join("; ")}`);
   });
-  const openDoc = (id: number) => run("open", async () => { await saveNow().catch(() => undefined); const r = await api.get<{ data: Extracted & { template?: string; paper?: string } }>(`/me/docs/${id}`); openData(id, r.data); refreshDocs(); });
+  const openDoc = (id: number) => run("open", async () => { await saveNow().catch(() => undefined); const r = await getDoc(id); openData(id, r.data); refreshDocs(); });
   const cur = (docsQ.data ?? []).find((d) => d.id === docId);
-  const renameDoc = () => run("doc", async () => { const n = window.prompt("New name for this CV", cur?.name ?? ""); if (docId && n?.trim()) { await api.put(`/me/docs/${docId}`, { name: n }); refreshDocs(); } });
-  const dupDoc = () => run("doc", async () => { const n = window.prompt("Name for the copy", `${cur?.name ?? "CV"} copy`); if (!cv || !n?.trim()) return; const d = await api.post<{ id: number }>("/me/docs", { kind: "cv", name: n, data: payload() }); setDocId(d.id); uset("cv-active", String(d.id)); refreshDocs(); });
+  const renameDoc = () => run("doc", async () => { const n = window.prompt("New name for this CV", cur?.name ?? ""); if (docId && n?.trim()) { await putDoc(docId, { name: n }); refreshDocs(); } });
+  const dupDoc = () => run("doc", async () => { const n = window.prompt("Name for the copy", `${cur?.name ?? "CV"} copy`); if (!cv || !n?.trim()) return; const d = await postDocs({ kind: "cv", name: n, data: payload() }); setDocId(d.id); uset("cv-active", String(d.id)); refreshDocs(); });
   const delDoc = () => run("doc", async () => {
     if (!docId || !window.confirm(`Delete “${cur?.name}”? This cannot be undone.`)) return;
-    await api.del(`/me/docs/${docId}`); const left = (docsQ.data ?? []).filter((d) => d.id !== docId); refreshDocs();
-    if (left.length) { const next = left.find((d) => d.is_default) ?? left[0]; const r = await api.get<{ data: Extracted & { template?: string; paper?: string } }>(`/me/docs/${next.id}`); openData(next.id, r.data); }
+    await deleteDoc(docId); const left = (docsQ.data ?? []).filter((d) => d.id !== docId); refreshDocs();
+    if (left.length) { const next = left.find((d) => d.is_default) ?? left[0]; const r = await getDoc(next.id); openData(next.id, r.data); }
     else { setDocId(null); uset("cv-active", null); setCv(null); }
   });
-  const defDoc = () => run("doc", async () => { if (!docId) return; await saveNow(); await api.post(`/me/docs/${docId}/default`); refreshDocs(); });
-  const moveDoc = (f: string) => run("doc", async () => { if (docId) { await api.put(`/me/docs/${docId}`, { folder: f }); refreshDocs(); } });
+  const defDoc = () => run("doc", async () => { if (!docId) return; await saveNow(); await postDocDefault(docId); refreshDocs(); });
+  const moveDoc = (f: string) => run("doc", async () => { if (docId) { await putDoc(docId, { folder: f }); refreshDocs(); } });
   const saveAs = (name: string, href: string) => { const a = document.createElement("a"); a.href = href; a.download = name; a.click(); };
-  const cvPdf = () => run("pdf", async () => { if (pdf) return saveAs(`${cur?.name ?? "cv"}.pdf`, pdf.url); const r = await api.post<PdfOut>("/cv/preview", { cv: cv!.cv, template, paper }); saveAs(`${cur?.name ?? "cv"}.pdf`, URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf_b64), (c) => c.charCodeAt(0))], { type: "application/pdf" }))); });
-  const copyCv = (n: Record<string, unknown>, fold: string) => run("doc", async () => { await saveNow().catch(() => undefined); const d = await api.post<{ id: number }>("/me/docs", { kind: "cv", name: `${cur?.name ?? "CV"} (AI)`, folder: fold, data: { ...cv!, cv: n, template, paper } }); refreshDocs(); openData(d.id, { ...cv!, cv: n as CvData, template, paper }); });
-  const rebuild = () => run("rebuild", async () => { const r = await api.post<{ latex: string }>("/cv/latex", { cv: cv!.cv, template, paper }); setCv({ ...cv!, latex: r.latex }); setDirty(false); });
+  const cvPdf = () => run("pdf", async () => { if (pdf) return saveAs(`${cur?.name ?? "cv"}.pdf`, pdf.url); const r = await postCvPreview({ cv: cv!.cv, template, paper }); saveAs(`${cur?.name ?? "cv"}.pdf`, URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf_b64), (c) => c.charCodeAt(0))], { type: "application/pdf" }))); });
+  const copyCv = (n: Record<string, unknown>, fold: string) => run("doc", async () => { await saveNow().catch(() => undefined); const d = await postDocs({ kind: "cv", name: `${cur?.name ?? "CV"} (AI)`, folder: fold, data: { ...cv!, cv: n, template, paper } }); refreshDocs(); openData(d.id, { ...cv!, cv: n as CvData, template, paper }); });
+  const rebuild = () => run("rebuild", async () => { const r = await postCvLatex({ cv: cv!.cv, template, paper }); setCv({ ...cv!, latex: r.latex }); setDirty(false); });
   const build = (latex: string, name: string) => run("pdf", async () => {
     if (mode === "public" && !consent) throw new Error("Tick the consent box to use a public LaTeX service.");
-    const r = await api.post<PdfOut>("/cv/pdf", { latex, mode, allow_public: consent });
+    const r = await postCvPdf({ latex, mode, allow_public: consent });
     const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf_b64), (c) => c.charCodeAt(0))], { type: "application/pdf" }));
     if (pdf) URL.revokeObjectURL(pdf.url); setPdf({ url, engine: r.engine, bytes: r.bytes }); void name;
   });
-  const tailor = () => run("tailor", async () => { const t = await api.post<Tailored>("/cv/tailor", { cv: cv!.cv, latex: cv!.latex, job_id: +jobId }); setTailored(t); });
-  const aiTailor = () => run("ai", async () => setAi(await api.post<AiOut>("/cv/ai-tailor", { cv: cv!.cv, job_id: +jobId, consent: aiConsent })));
+  const tailor = () => run("tailor", async () => { const t = await postCvTailor({ cv: cv!.cv, latex: cv!.latex, job_id: +jobId }); setTailored(t); });
+  const aiTailor = () => run("ai", async () => setAi(await postCvAiTailor({ cv: cv!.cv, job_id: +jobId, consent: aiConsent })));
   const applyAi = () => { if (!ai || !cv) return; setCv({ ...cv, cv: ai.cv, latex: ai.latex }); setPdf(null); setAi(null); setDirty(false); };
-  const cover = () => run("letter", async () => { const t = (await api.post<{ text: string }>("/cv/cover-letter", { cv: cv!.cv, job_id: +jobId, tone })).text; setIncoming((x) => ({ text: t, n: x.n + 1 })); setSection("cover"); });
+  const cover = () => run("letter", async () => { const t = (await postCvCoverLetter({ cv: cv!.cv, job_id: +jobId, tone })).text; setIncoming((x) => ({ text: t, n: x.n + 1 })); setSection("cover"); });
   const download = (name: string, data: BlobPart, type: string) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); };
   const step = !cv ? 1 : tailored ? 4 : 2;
 
@@ -213,10 +208,10 @@ function CvStudio() {
           {prevErr && <div className="small err">{prevErr}</div>}
           {mode === "public" && <label className="notice row" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 4 }} />
             <span>Send this CV to a third-party compiler (latex.ytotech.com, then texlive.net as fallback). Your CV contains personal data and leaves this server. Leave unticked to keep it private.</span></label>}
-          <div className="row"><button className="btn" disabled={!!busy || (mode === "public" && !consent)} onClick={() => structured ? run("pdf", async () => { const l = await api.post<{ latex: string }>("/cv/latex", { cv: cv.cv, template, paper }); await build(l.latex, "cv"); }) : build(cv.latex, "cv")}>{busy === "pdf" ? "Compiling…" : "Build PDF"}</button>
+          <div className="row"><button className="btn" disabled={!!busy || (mode === "public" && !consent)} onClick={() => structured ? run("pdf", async () => { const l = await postCvLatex({ cv: cv.cv, template, paper }); await build(l.latex, "cv"); }) : build(cv.latex, "cv")}>{busy === "pdf" ? "Compiling…" : "Build PDF"}</button>
             {pdf && <a className="btn ghost" href={pdf.url} download="cv.pdf">Download PDF</a>}
             <button className="btn ghost small" onClick={() => download("cv.tex", cv.latex, "text/x-tex")}>.tex</button>
-            <button className="btn ghost small" title="Open or continue this CV in Reactive Resume" onClick={() => run("rx", async () => { const j = await api.post<object>("/cv/rx/export", { cv: cv.cv, template, paper }); download("resume-reactive-resume.json", JSON.stringify(j, null, 2), "application/json"); })}>Reactive Resume JSON</button>
+            <button className="btn ghost small" title="Open or continue this CV in Reactive Resume" onClick={() => run("rx", async () => { const j = await postCvRxExport({ cv: cv.cv, template, paper }); download("resume-reactive-resume.json", JSON.stringify(j, null, 2), "application/json"); })}>Reactive Resume JSON</button>
             <a className="small" href="https://www.overleaf.com/docs" target="_blank" rel="noreferrer noopener">Overleaf ↗</a></div>
           {pdf && <div className="small muted">Built with {pdf.engine} · {(pdf.bytes / 1024).toFixed(0)} KB</div>}
         </div>

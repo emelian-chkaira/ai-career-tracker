@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { label } from "@/shared/lib/format";
 import { ActionButton, Modal, ListFoot, useAdminList, download, num, useDebounced, useNotify } from "./ui";
 import { PlaceFilters, type PlaceF } from "./PlaceFilters";
 import { flag, modeLabel } from "@/shared/lib/geo";
 import { BoardIcon, boardName } from "@/shared/ui/BoardIcon";
+import { postAdminJobsBulk } from "./api";
 
 type Job = { id: number; title: string; url: string; location?: string | null; city?: string | null; country?: string | null; countries?: string[]; work_mode?: string; sector?: string; source?: string | null; status: string; domain?: string | null; job_type: string; posted_at?: string | null; first_seen: string; company: string; company_id: number; saved_by: number };
 const DOMAINS = ["mobile", "frontend", "backend", "fullstack", "software", "data", "devops", "security", "qa", "embedded", "design", "product", "other"];
@@ -24,7 +24,7 @@ export function JobsTab({ isAdmin }: { isAdmin: boolean }) {
   const all = items.length > 0 && items.every((j) => sel.has(j.id));
   const run = async (action: string, allMatching: boolean) => {
     const body = allMatching ? { action, all_matching: true, confirm: true, q: dq || undefined, status: status === "all" ? undefined : status, domain: domain || undefined, older_than_days: older ? +older : undefined, ...place } : { action, ids: [...sel] };
-    const r = await api.post<{ changed: number }>("/admin/jobs/bulk", body);
+    const r = await postAdminJobsBulk(body);
     notify(`${num(r.changed)} job(s) ${action === "delete" ? "deleted" : action === "expire" ? "marked expired" : "re-opened"}.`, r.changed ? "ok" : "info"); setConfirm(null); refresh();
   };
   const btn = (action: string, text: string, danger = false) => <button className={`btn small ${danger ? "danger" : "ghost"}`} disabled={!sel.size} onClick={() => (action === "delete" ? setConfirm({ action, all: false }) : run(action, false))}>{text} ({sel.size})</button>;

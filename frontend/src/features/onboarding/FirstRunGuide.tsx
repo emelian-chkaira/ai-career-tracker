@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/features/auth/AuthContext";
-import { api } from "@/shared/api/client";
 import { Modal } from "@/shared/ui/kit";
+import { getAuthConfig } from "./api";
 
 const SEEN = "guide:seen";
 const seen = () => { try { return localStorage.getItem(SEEN) === "1"; } catch { return false; } };
@@ -21,7 +21,7 @@ export const GUIDE_STEPS = [
 export function FirstRunGuide() {
   const { user, ready } = useAuth(); const go = useNavigate(); const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const cfg = useQuery({ queryKey: ["auth-config"], queryFn: () => api.get<{ google_client_id: string | null; first_run?: boolean }>("/auth/config"), staleTime: Infinity, enabled: ready && !user });
+  const cfg = useQuery({ queryKey: ["auth-config"], queryFn: () => getAuthConfig(), staleTime: Infinity, enabled: ready && !user });
   const fresh = ready && !user && cfg.data?.first_run === true;
   useEffect(() => { if (fresh && !seen()) setOpen(true); }, [fresh]);
   const close = () => { remember(); setOpen(false); };

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { ActionButton, Modal, ListFoot, useAdminList, download, ago, num, useDebounced, useNotify } from "./ui";
 import { PlaceFilters, type PlaceF } from "./PlaceFilters";
 import { flag } from "@/shared/lib/geo";
 import { BoardIcon, boardName } from "@/shared/ui/BoardIcon";
+import { deleteAdminCompany, patchAdminCompany, postAdminCompaniesBulk, postAdminCompanyScan } from "./api";
 
 type Company = { id: number; name: string; website?: string | null; careers_url?: string | null; ats?: string | null; city?: string | null; country?: string | null; source?: string | null;
   last_scan?: string | null; next_scan?: string | null; scan_note?: string | null; fail_count: number; notes?: string | null; open_jobs: number };
@@ -26,7 +26,7 @@ export function CompaniesTab({ isAdmin }: { isAdmin: boolean }) {
   const list = useAdminList<Company>("co", "/admin/companies", { q: dq, status, sort, country: pf.country, city: dcity || undefined, source: pf.source });
   const [edit, setEdit] = useState<Company | null>(null); const [add, setAdd] = useState(false); const [del, setDel] = useState<Company | null>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["co"] }); qc.invalidateQueries({ queryKey: ["admin-policy"] }); qc.invalidateQueries({ queryKey: ["admin-worker"] }); };
-  const rescan = async (c: Company) => { await api.post(`/admin/companies/${c.id}/scan`); notify(`Queued a re-scan of ${c.name}. The worker picks it up in a few seconds.`, "ok"); };
+  const rescan = async (c: Company) => { await postAdminCompanyScan(c.id); notify(`Queued a re-scan of ${c.name}. The worker picks it up in a few seconds.`, "ok"); };
   const items = list.items;
   return (
     <div className="stack">
@@ -57,7 +57,7 @@ export function CompaniesTab({ isAdmin }: { isAdmin: boolean }) {
       {del && <Modal title={`Delete ${del.name}?`} onClose={() => setDel(null)}>
         <p>This removes the company and its <b>{num(del.open_jobs)}</b> open job(s) (and any pipeline entries pointing to them). It cannot be undone.</p>
         <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={() => setDel(null)}>Cancel</button>
-          <ActionButton className="btn danger" run={async () => { await api.del(`/admin/companies/${del.id}`); setDel(null); refresh(); notify(`Deleted ${del.name}.`, "ok"); }}>Delete</ActionButton></div></Modal>}
+          <ActionButton className="btn danger" run={async () => { await deleteAdminCompany(del.id); setDel(null); refresh(); notify(`Deleted ${del.name}.`, "ok"); }}>Delete</ActionButton></div></Modal>}
     </div>
   );
 }
@@ -71,7 +71,7 @@ function EditCompany({ c, onClose, onSaved }: { c: Company; onClose(): void; onS
     <div className="field"><label>Careers page <span className="muted small">(changing it makes the next scan start from this URL)</span></label><input type="text" value={f.careers_url} onChange={(e) => setF({ ...f, careers_url: e.target.value })} placeholder="https://company.com/careers" /></div>
     <div className="field"><label>Notes</label><textarea rows={3} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} style={{ fontFamily: "inherit" }} /></div>
     <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={onClose}>Cancel</button>
-      <ActionButton className="btn" run={async () => { try { await api.patch(`/admin/companies/${c.id}`, f); onSaved(); } catch (e) { notify((e as Error).message, "bad"); } }}>Save</ActionButton></div>
+      <ActionButton className="btn" run={async () => { try { await patchAdminCompany(c.id, f); onSaved(); } catch (e) { notify((e as Error).message, "bad"); } }}>Save</ActionButton></div>
   </Modal>;
 }
 
@@ -84,7 +84,7 @@ function AddCompanies({ onClose, onDone }: { onClose(): void; onDone(msg: string
     <label className="small"><input type="checkbox" checked={scan} onChange={(e) => setScan(e.target.checked)} /> Scan the new companies right away</label>
     <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={onClose}>Cancel</button>
       <ActionButton className="btn" disabled={!lines} run={async () => {
-        try { const r = await api.post<{ added: number; already_known: number; ignored: string[] }>("/admin/companies/bulk", { text, scan }); onDone(`${r.added} added, ${r.already_known} already known${r.ignored.length ? `, ${r.ignored.length} ignored` : ""}.${scan && r.added ? " Scanning started." : ""}`); }
+        try { const r = await postAdminCompaniesBulk({ text, scan }); onDone(`${r.added} added, ${r.already_known} already known${r.ignored.length ? `, ${r.ignored.length} ignored` : ""}.${scan && r.added ? " Scanning started." : ""}`); }
         catch (e) { notify((e as Error).message, "bad"); } }}>Add {lines || ""} {lines === 1 ? "company" : "companies"}</ActionButton></div>
   </Modal>;
 }

@@ -1,21 +1,19 @@
 import { useAuth } from "@/features/auth/AuthContext";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
+import { getAiProviders, getAiSettings, postAiTest, putAiSettings, type AiSettings, type AiStyle } from "./api";
+export type { AiSettings, AiStyle, Provider } from "./api";
 
-export type Provider = { id: string; label: string; kind: string; needs_key: boolean; base_url: string | null; models: string[]; tier: string; note: string };
-export type AiStyle = { tone?: string; formality?: string; language?: string; avoid?: string[]; instructions?: string };
-export type AiSettings = { provider: string | null; model: string | null; base_url: string | null; has_key: boolean; task_models?: Record<string, string>; style?: AiStyle; tasks?: string[]; tones?: string[]; resolved?: Record<string, string> };
 const TASK_HELP: Record<string, string> = { scoring: "Job fit scores", tailoring: "CV and cover letter", inbox: "Reading your e-mail", assistant: "The per-job assistant" };
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-export const useAiSettings = () => { const { user } = useAuth(); return useQuery({ queryKey: ["ai-settings"], enabled: !!user, queryFn: () => api.get<AiSettings>("/ai/settings") }); };
+export const useAiSettings = () => { const { user } = useAuth(); return useQuery({ queryKey: ["ai-settings"], enabled: !!user, queryFn: () => getAiSettings() }); };
 /** True when the chosen model runs on someone else's server, so the user must agree before text is sent. */
 export const isExternalAi = (a?: AiSettings | null) => !!a?.provider && a.provider !== "ollama";
 
 export function AiPanel({ onSaved }: { onSaved: () => void }) {
   const qc = useQueryClient();
-  const provs = useQuery({ queryKey: ["ai-providers"], queryFn: () => api.get<Provider[]>("/ai/providers"), staleTime: Infinity });
-  const cur = useQuery({ queryKey: ["ai-settings"], queryFn: () => api.get<AiSettings>("/ai/settings") });
+  const provs = useQuery({ queryKey: ["ai-providers"], queryFn: () => getAiProviders(), staleTime: Infinity });
+  const cur = useQuery({ queryKey: ["ai-settings"], queryFn: () => getAiSettings() });
   const [f, setF] = useState({ provider: "", model: "", base_url: "", api_key: "" });
   const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
   const [tm, setTm] = useState<Record<string, string>>({}); const [style, setStyle] = useState<AiStyle>({}); const [avoid, setAvoid] = useState("");
@@ -25,9 +23,9 @@ export function AiPanel({ onSaved }: { onSaved: () => void }) {
   const save = async (test = false) => {
     setBusy(true); setMsg("");
     try {
-      await api.put("/ai/settings", { provider: f.provider, model: f.model || null, base_url: f.base_url || null, ...(f.api_key ? { api_key: f.api_key } : {}), task_models: tm, style: { ...style, avoid: avoid.split(",").map((x) => x.trim()).filter(Boolean) } });
+      await putAiSettings({ provider: f.provider, model: f.model || null, base_url: f.base_url || null, ...(f.api_key ? { api_key: f.api_key } : {}), task_models: tm, style: { ...style, avoid: avoid.split(",").map((x) => x.trim()).filter(Boolean) } });
       await qc.invalidateQueries({ queryKey: ["ai-settings"] });
-      if (test) { const r = await api.post<{ detail: string }>("/ai/test"); setMsg("✓ " + r.detail); } else { setMsg("Saved."); onSaved(); }
+      if (test) { const r = await postAiTest(); setMsg("✓ " + r.detail); } else { setMsg("Saved."); onSaved(); }
     } catch (e) { setMsg("✗ " + errText(e)); } finally { setBusy(false); }
   };
   const groups: [string, string[]][] = [["Free and private (runs on your computer)", ["ollama"]], ["Chinese models (free tiers or very cheap)", ["zhipu", "qwen", "deepseek", "moonshot"]], ["Free tiers and many models", ["groq", "openrouter"]], ["Bring your own paid key", ["anthropic", "openai", "xai"]], ["Your own endpoint", ["custom"]]];

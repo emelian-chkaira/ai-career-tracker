@@ -2,16 +2,16 @@ import { Icon } from "@/shared/ui/Icon";
 import { usePersisted } from "@/shared/ui/kit";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "@/shared/api/client";
 import { label } from "@/shared/lib/format";
 import { useSetStage } from "@/features/jobs/api";
 import { JobDrawer } from "@/features/jobs/JobDrawer";
 import { useStats } from "@/features/track/api";
 import { AlertsPage } from "@/features/alerts/AlertsPage";
-import { byAttention, companiesOf, filterPipeline, type PipeJob } from "./pipeline";
+import { byAttention, companiesOf, filterPipeline } from "./pipeline";
 import { CompanyFilter } from "./CompanyFilter";
 import { EmailDrawer } from "./EmailDrawer";
 import { PipelineRow } from "./PipelineRow";
+import { getPipeline } from "./api";
 
 /** The few numbers worth a glance. */
 function Stats() {
@@ -25,7 +25,7 @@ function Stats() {
 }
 
 export function PipelinePage() {
-  const { data } = useQuery({ queryKey: ["pipeline"], queryFn: () => api.get<{ stages: string[]; items: PipeJob[] }>("/me/pipeline") });
+  const { data } = useQuery({ queryKey: ["pipeline"], queryFn: () => getPipeline() });
   const set = useSetStage(); const [view, setView] = useState<"board" | "alerts">("board"); const [open, setOpen] = useState<number | null>(null); const [over, setOver] = useState<string | null>(null);
   const [stage, setStage] = usePersisted("pipeline:stage", "all"); const [closed, setClosed] = usePersisted<Record<string, boolean>>("pipeline:closed", {});
   const [picked, setPicked] = useState<string[]>([]); const [find, setFind] = useState(""); const [mailOf, setMailOf] = useState<number | null>(null);

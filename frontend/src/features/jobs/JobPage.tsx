@@ -1,9 +1,8 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { useAuth } from "@/features/auth/AuthContext";
 import { label, ago, posted } from "@/shared/lib/format";
-import { useJob, useSetStage } from "./api";
+import { useJob, useSetStage, getMailEvents } from "./api";
 import { Tabs } from "@/shared/ui/kit";
 import { Logo, sponsorChip } from "./JobCard";
 import { Description } from "./JobDrawer";
@@ -14,10 +13,9 @@ import { TailorPanel } from "@/features/cv/TailorPanel";
 import { FollowButton } from "@/features/companies/FollowButton";
 
 const STAGES = ["shortlisted", "applied", "screening", "assessment", "team_match", "interview", "final_round", "offer", "accepted", "rejected", "withdrawn", "skipped"];
-interface MailEv { id: number; subject: string | null; sender: string | null; category: string; summary: string | null; received_at: string | null; status: string }
 
 function Emails({ jobId }: { jobId: number }) {
-  const q = useQuery({ queryKey: ["job-mail", jobId], queryFn: () => api.get<{ items: MailEv[] }>(`/mail/events?job_id=${jobId}`) });
+  const q = useQuery({ queryKey: ["job-mail", jobId], queryFn: () => getMailEvents(jobId) });
   if (q.isLoading) return <div className="skel" style={{ height: 80 }} />;
   const items = q.data?.items ?? [];
   if (!items.length) return <div className="card empty small">No e-mails linked to this job yet. Connect Gmail in <Link to="/inbox">Inbox</Link> and sync; replies from this company show up here.</div>;

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigationType, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/features/auth/AuthContext";
-import { api, ApiError } from "@/shared/api/client";
-import type { SearchParams, SearchResult } from "@/shared/api/types";
+import { ApiError } from "@/shared/api/client";
+import type { SearchParams } from "@/shared/api/types";
 import { label, parseQs, qs } from "@/shared/lib/format";
 import { SaveSearchButton } from "@/features/alerts/SaveSearchButton";
 import { getConsent, getScoringCv, runBatch, useDocs, useStoredCv } from "@/features/fit/api";
@@ -10,7 +10,7 @@ import { CvPicker } from "@/features/cv/CvPicker";
 import { isExternalAi, useAiSettings } from "@/features/ai/AiPanel";
 import { toast } from "sonner";
 import { useShortcuts } from "@/shared/lib/useShortcuts";
-import { liveSearch, taskStatus, useJobFeed, useSetStage, useSuggest } from "./api";
+import { liveSearch, taskStatus, useJobFeed, useSetStage, useSuggest, getJobs } from "./api";
 import { Filters } from "./Filters";
 import { useSentinel, ListEnd } from "@/shared/lib/useSentinel";
 import { Drawer, Splitter, usePane } from "@/shared/ui/kit";
@@ -84,7 +84,7 @@ export function JobsPage({ internships = false }: { internships?: boolean }) {
     if (isExternalAi(aiSet.data) && !getConsent()) { setBatch("Open any job and tick the AI consent box first (your CV is sent to the provider)."); return; }
     try {
       setBatch("Choosing the best 60 jobs in this view…");
-      const r0 = await api.get<SearchResult>("/jobs", { ...feed, sort: "fit", limit: 60, page: 1 } as Record<string, unknown>);
+      const r0 = await getJobs({ ...feed, sort: "fit", limit: 60, page: 1 } as Record<string, unknown>);
       const want = (cvDocs.data ?? []).find((d) => (scoreCv !== null ? d.id === scoreCv : d.is_default))?.name;   // jobs scored with another CV are scored again with the chosen one
       const ids = r0.items.filter((j) => !j.ai || (!!want && !!j.ai.cv_name && j.ai.cv_name !== want)).map((j) => j.id);
       if (!ids.length) { setBatch("The best 60 jobs in this view are already scored."); return; }

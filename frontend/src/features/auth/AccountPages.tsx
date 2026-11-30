@@ -1,8 +1,8 @@
 import { Logo } from "@/shared/ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { api } from "@/shared/api/client";
 import { useAuth } from "./AuthContext";
+import { postAuthForgot, postAuthReset, postAuthVerify, postAuthVerifySend } from "./api";
 
 function Shell({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (<div className="authwrap" style={{ gridTemplateColumns: "1fr" }}><main className="authmain"><div className="authform stack">
@@ -14,7 +14,7 @@ export function ForgotPage() {
   const [email, setEmail] = useState(""); const [done, setDone] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr(""); setBusy(true);
-    try { await api.post("/auth/forgot", { email }); setDone(true); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+    try { await postAuthForgot({ email }); setDone(true); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
   if (done) return (<Shell title="Check your inbox" sub={`If an account exists for ${email}, we sent a link to choose a new password. It expires in 1 hour.`}>
     <Link className="btn lg" style={{ justifyContent: "center" }} to="/login">Back to sign in</Link></Shell>);
@@ -35,7 +35,7 @@ export function ResetPage() {
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr(""); if (pw.length < 8) { setErr("Use at least 8 characters."); return; }
     setBusy(true);
-    try { await api.post("/auth/reset", { token, new_password: pw }); setDone(true); setTimeout(() => nav("/login", { replace: true }), 2500); }
+    try { await postAuthReset({ token, new_password: pw }); setDone(true); setTimeout(() => nav("/login", { replace: true }), 2500); }
     catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   }
   if (!token) return <Shell title="Link not valid" sub="This reset link is incomplete."><Link className="btn lg" style={{ justifyContent: "center" }} to="/forgot">Request a new link</Link></Shell>;
@@ -55,7 +55,7 @@ export function VerifyPage() {
   const [state, setState] = useState<"working" | "ok" | "bad">("working"); const ran = useRef(false);
   useEffect(() => {
     if (ran.current) return; ran.current = true;                       // React strict mode would otherwise spend the single-use token twice
-    api.post("/auth/verify", { token }).then(() => { setState("ok"); refresh(); }).catch(() => setState("bad"));
+    postAuthVerify({ token }).then(() => { setState("ok"); refresh(); }).catch(() => setState("bad"));
   }, [token, refresh]);
   if (state === "working") return <Shell title="Confirming your email…"><p className="muted">One moment.</p></Shell>;
   if (state === "ok") return <Shell title="Email confirmed" sub="Thanks, your address is verified."><Link className="btn lg" style={{ justifyContent: "center" }} to="/">Go to jobs</Link></Shell>;
@@ -68,7 +68,7 @@ export function VerifyBanner() {
   if (!user || user.email_verified) return null;
   return (<div className="notice" style={{ margin: "0 0 12px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
     <span>Confirm your email to secure your account and receive alerts.</span>
-    {sent ? <b>Sent, check your inbox.</b> : <button className="btn small" onClick={async () => { try { await api.post("/auth/verify/send"); setSent(true); } catch (x) { setErr((x as Error).message); } }}>Resend email</button>}
+    {sent ? <b>Sent, check your inbox.</b> : <button className="btn small" onClick={async () => { try { await postAuthVerifySend(); setSent(true); } catch (x) { setErr((x as Error).message); } }}>Resend email</button>}
     {err && <span className="err small">{err}</span>}</div>);
 }
 

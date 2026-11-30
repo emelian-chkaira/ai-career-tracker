@@ -1,23 +1,14 @@
 import { Icon } from "@/shared/ui/Icon";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { flag } from "@/shared/lib/geo";
 import { useSectors } from "@/shared/api/meta";
 import { ago, num } from "./ui";
+import { getAdminPipeline, type Pipeline, type Last } from "./api";
+export type { Pipeline } from "./api";
 
 /** Where a link or a step can send you. "setup", "storage", "companies" and "jobs" are older names that now open a section of Settings or Data. */
 export type CrawlTab = "overview" | "boards" | "settings" | "data" | "tasks" | "users" | "setup" | "storage" | "companies" | "jobs";
-type Last = { kind: string; status: string; at: string | null } | null;
-export type Pipeline = {
-  discover: { companies: number; by_source: { source: string; n: number }[]; last: Last };
-  locate: { with_careers_page: number; with_job_system: number; not_found: number; never_visited: number };
-  read: { visited_hour: number; visited_day: number; due: number; revisit_hours: number; parallel: number };
-  understand: { open_jobs: number; embedded: number; by_sector: { key: string; n: number }[]; by_mode: { key: string; n: number }[] };
-  keep: { countries: string[]; keep_remote: boolean; max_job_age_days: number; delete_expired_after_days: number; new_day: number; expired_day: number };
-  notify: { saved_searches: number; alerts_day: number; emails_pending: number };
-  boards: { enabled: boolean; jobs: number; last: Last; every_hours: number };
-};
 type Step = { id: keyof Pipeline; icon: string; title: string; short: string; metric: (p: Pipeline) => string; what: string; when: (p: Pipeline) => string;
   now: (p: Pipeline, name: (k: string) => string) => [string, string][]; actions: { label: string; task?: string; tab?: CrawlTab; hint: string }[] };
 
@@ -60,7 +51,7 @@ const STEPS: Step[] = [
 
 /** The crawler as six steps. Click one to see what it does, when it runs, what it did lately and what you can do about it. */
 export function PipelineExplorer() {
-  const q = useQuery({ queryKey: ["admin-pipeline"], refetchInterval: 15000, queryFn: () => api.get<Pipeline>("/admin/pipeline") });
+  const q = useQuery({ queryKey: ["admin-pipeline"], refetchInterval: 15000, queryFn: () => getAdminPipeline() });
   const sec = useSectors().data; const name = (k: string) => sec?.sectors.find((s) => s.key === k)?.label ?? k;
   const [sel, setSel] = useState<Step["id"]>("read");
   const p = q.data;

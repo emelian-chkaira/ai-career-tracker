@@ -1,12 +1,11 @@
 import { Icon } from "@/shared/ui/Icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { flag } from "@/shared/lib/geo";
 import { BoardIcon, boardName } from "@/shared/ui/BoardIcon";
 import { ActionButton, ago, num } from "./ui";
+import { getRunningTasks, postAdminTaskAction, type TaskRow, type Waiting } from "./api";
+export type { TaskRow, Waiting } from "./api";
 
-export type Waiting = { why: "no_worker" | "conflict" | "busy" | "next"; task_id?: number | null; kind?: string | null; workers?: number };
-export type TaskRow = { waiting?: Waiting | null; id: number; kind: string; status: string; error?: string | null; created_at: string; finished_at?: string | null; progress?: Record<string, unknown> | null };
 
 /** Plain-language names for every task the worker can run. */
 export const TASK_INFO: Record<string, { icon: string; title: string; what: string }> = {
@@ -59,7 +58,7 @@ function doingNow(t: TaskRow): React.ReactNode {
 export function TaskCard({ t, compact = false }: { t: TaskRow; compact?: boolean }) {
   const qc = useQueryClient(); const i = info(t.kind); const p = (t.progress ?? {}) as Record<string, unknown>;
   const total = Number(p.total ?? 0), done = Number(p.done ?? 0), pct = total ? Math.round((done / total) * 100) : null;
-  const act = async (a: "pause" | "resume" | "cancel") => { await api.post(`/admin/tasks/${t.id}/${a}`); await qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
+  const act = async (a: "pause" | "resume" | "cancel") => { await postAdminTaskAction(t.id, a); await qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
   const st = t.status === "paused" ? "paused" : t.status === "queued" ? "queued" : "running";
   const plan = p.plan as { terms?: string[]; countries?: string[]; sites?: string[] } | undefined;
   return (<div className={`tcard ${st}`}>
@@ -81,7 +80,7 @@ export function TaskCard({ t, compact = false }: { t: TaskRow; compact?: boolean
 
 /** Under the status bar on every Crawler tab: everything started by hand that is queued, running or paused, and the last one that finished. */
 export function RunningNow() {
-  const q = useQuery({ queryKey: ["admin-tasks"], refetchInterval: 3000, queryFn: () => api.get<TaskRow[]>("/admin/tasks") });
+  const q = useQuery({ queryKey: ["admin-tasks"], refetchInterval: 3000, queryFn: () => getRunningTasks() });
   const all = q.data ?? []; const active = all.filter((t) => ["queued", "running", "paused"].includes(t.status));
   const last = all.find((t) => t.status === "done" || t.status === "failed");
   if (!q.data) return null;

@@ -3,15 +3,14 @@ import { PageHeader } from "@/shared/ui";
 import { useState } from "react";
 import { useInfiniteQuery, keepPreviousData } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api } from "@/shared/api/client";
-import type { Company } from "@/shared/api/types";
 import { useSentinel, ListEnd } from "@/shared/lib/useSentinel";
 import { sponsorChip } from "@/features/jobs/JobCard";
+import { getCompanies } from "./api";
 
 export function CompaniesPage({ sponsors = false }: { sponsors?: boolean }) {
   const [q, setQ] = useState(""); const [hiring, setHiring] = useState(true);
   const cq = useInfiniteQuery({ queryKey: ["companies", q, hiring, sponsors], initialPageParam: 1, placeholderData: keepPreviousData,
-    queryFn: ({ pageParam }) => api.get<{ items: Company[]; total: number; limit: number; page: number }>("/companies", { q, hiring, page: pageParam, ...(sponsors ? { sponsor: true } : {}) }),
+    queryFn: ({ pageParam }) => getCompanies({ q, hiring, page: pageParam, ...(sponsors ? { sponsor: true } : {}) }),
     getNextPageParam: (l) => (l.page * l.limit < l.total ? l.page + 1 : undefined) });
   const data = cq.data && { ...cq.data.pages[0], items: cq.data.pages.flatMap((p) => p.items) };
   const sentinel = useSentinel(() => { if (cq.hasNextPage && !cq.isFetching) cq.fetchNextPage(); }, !!cq.hasNextPage);

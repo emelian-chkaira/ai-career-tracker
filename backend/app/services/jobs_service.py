@@ -3,7 +3,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 from app.crawler import scoring, thresholds, search as onto
 from app.models import Job, User, UserJob, JobScore
-from app.schemas.job import JobOut, CompanyMini, SearchOut
+from app.schemas.jobs import JobOut, CompanyMini, SearchOut
 from . import search_service as ss, fit_service as fs
 from .tracking_service import STAGES
 

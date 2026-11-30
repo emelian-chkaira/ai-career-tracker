@@ -1,8 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
-
-export interface Release { version: string; date: string; sections: Record<string, string[]> }
-export const useVersion = () => useQuery({ queryKey: ["version"], staleTime: 600_000, queryFn: () => api.get<{ version: string; released: string; changelog: Release[] }>("/version") });
+import { useVersion } from "./api";
 
 /** What changed in each version. The running version is marked "current". */
 export function ChangelogPage() {

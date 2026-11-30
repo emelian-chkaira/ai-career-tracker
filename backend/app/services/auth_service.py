@@ -1,5 +1,5 @@
 import uuid, datetime as dt
-from fastapi import HTTPException
+from app.core.errors import AppError
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.core.config import settings
@@ -16,9 +16,9 @@ def role_for(db: Session, email: str) -> str:
 
 
 def register(db: Session, email: str, password: str, name: str = "") -> User:
-    if not settings.allow_registration: raise HTTPException(403, "registration is closed")
+    if not settings.allow_registration: raise AppError(403, "registration is closed")
     email = email.strip().lower()
-    if db.scalar(select(User).where(User.email == email)): raise HTTPException(409, "an account with this email already exists")
+    if db.scalar(select(User).where(User.email == email)): raise AppError(409, "an account with this email already exists")
     role = role_for(db, email)
     u = User(email=email, password_hash=security.hash_password(password), name=name.strip(), role=role, profile=dict(DEFAULT_PROFILE))
     db.add(u); db.commit(); return u
@@ -27,8 +27,8 @@ def register(db: Session, email: str, password: str, name: str = "") -> User:
 def authenticate(db: Session, email: str, password: str) -> User:
     u = db.scalar(select(User).where(User.email == email.strip().lower()))
     ok = security.verify_password(password, u.password_hash) if u else security.verify_password(password, security.hash_password("x"))   # constant-ish time
-    if not u or not ok or not u.is_active: raise HTTPException(401, "invalid email or password")
-    if settings.require_verified_email and not u.email_verified: raise HTTPException(403, "please confirm your email first (check your inbox)")
+    if not u or not ok or not u.is_active: raise AppError(401, "invalid email or password")
+    if settings.require_verified_email and not u.email_verified: raise AppError(403, "please confirm your email first (check your inbox)")
     u.last_login_at = dt.datetime.now(dt.timezone.utc); db.commit(); return u
 
 
@@ -43,12 +43,12 @@ def rotate(db: Session, raw: str) -> tuple[User, str, str]:
     """Exchange a refresh token for a new pair. Re-use of an already-rotated token revokes the entire family (theft detection)."""
     rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == security.hash_refresh(raw)))
     now = dt.datetime.now(dt.timezone.utc)
-    if not rt or rt.expires_at < now: raise HTTPException(401, "invalid refresh token")
+    if not rt or rt.expires_at < now: raise AppError(401, "invalid refresh token")
     if rt.revoked:
         db.execute(update(RefreshToken).where(RefreshToken.family == rt.family).values(revoked=True)); db.commit()
-        raise HTTPException(401, "refresh token re-use detected; please sign in again")
+        raise AppError(401, "refresh token re-use detected; please sign in again")
     user = db.get(User, rt.user_id)
-    if not user or not user.is_active: raise HTTPException(401, "account disabled")
+    if not user or not user.is_active: raise AppError(401, "account disabled")
     rt.revoked = True; db.commit()
     access, new_raw = issue_tokens(db, user, family=rt.family)
     return user, access, new_raw

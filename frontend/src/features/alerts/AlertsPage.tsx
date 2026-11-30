@@ -1,10 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api } from "@/shared/api/client";
-import type { SearchResult } from "@/shared/api/types";
 import { ago } from "@/shared/lib/format";
 import { qs } from "@/shared/lib/format";
-import { useNotifications, useReadNotifications, useSavedSearches, useSearchMutations } from "./api";
+import { useNotifications, useReadNotifications, useSavedSearches, useSearchMutations, getSearchePreview } from "./api";
 
 export function AlertsPage() {
   const { data: searches } = useSavedSearches(); const { data: notes } = useNotifications();
@@ -29,6 +27,6 @@ export function AlertsPage() {
   </div>);
 }
 function Preview({ id }: { id: number }) {
-  const { data } = useQuery({ queryKey: ["preview", id], queryFn: () => api.get<SearchResult>(`/me/searches/${id}/preview`), staleTime: 60_000 });
+  const { data } = useQuery({ queryKey: ["preview", id], queryFn: () => getSearchePreview(id), staleTime: 60_000 });
   return data ? <div className="small">{data.total} current matches</div> : null;
 }

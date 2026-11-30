@@ -1,3 +1,4 @@
+"""Request bodies and responses of /jobs."""
 import datetime as dt
 from pydantic import BaseModel
 
@@ -53,3 +54,8 @@ class SearchOut(BaseModel):
     facets: dict
     query: dict
     sort: str
+
+
+class CollectIn(BaseModel):
+    country: list[str] = []
+    region: list[str] = []

@@ -1,17 +1,12 @@
 import { Icon } from "@/shared/ui/Icon";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/shared/api/client";
 import { label } from "@/shared/lib/format";
 import { Drawer, Splitter, usePane, usePersisted } from "@/shared/ui/kit";
 import { useShortcuts } from "@/shared/lib/useShortcuts";
 import { AiPanel, type AiSettings, errText } from "@/features/ai/AiPanel";
+import { deleteMailAccount, deleteMailEvents, getAiSettings, getMailAccounts, getMailEvents, getMailGmailStatus, getMailSync, getMailSyncHistory, patchMailEvent, postMailEventAction, postMailEventUndo, postMailEventsBulk, postMailGmailStart, postMailSync, type Prog } from "./api";
 
-type Account = { id: number; provider?: string; label: string; username: string; days_back: number; last_sync_at?: string | null; last_error?: string | null };
-type Ev = { id: number; category: string; company?: string | null; role?: string | null; location?: string | null; event_date?: string | null; summary?: string | null; subject?: string | null; sender?: string | null;
-  received_at?: string | null; confidence: number; classifier: string; status: string; company_known?: string | null; job?: { id: number; title: string } | null; suggested_stage?: string | null };
-type Events = { items: Ev[]; counts: { category: Record<string, number>; status: Record<string, number> } };
-type Prog = { phase?: string; scanned?: number; total?: number; found?: number; skipped?: number; duplicate?: number; ai_failed?: number; ai_error?: string };
 
 const CATS = ["application_received", "interview_invite", "assessment", "offer", "rejection", "recruiter_outreach"];
 export const COLOR: Record<string, string> = { application_received: "#3b82f6", interview_invite: "#8b5cf6", assessment: "#f59e0b", offer: "#10b981", rejection: "#ef4444", recruiter_outreach: "#06b6d4" };
@@ -19,8 +14,8 @@ const hue = (t: string) => { let h = 0; for (const ch of t) h = (h * 31 + ch.cha
 const when = (iso?: string | null) => { if (!iso) return "never"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
 export function InboxPage() {
-  const events = useQuery({ queryKey: ["mail-events"], queryFn: () => api.get<Events>("/mail/events") });
-  const ai = useQuery({ queryKey: ["ai-settings"], queryFn: () => api.get<AiSettings>("/ai/settings") });
+  const events = useQuery({ queryKey: ["mail-events"], queryFn: () => getMailEvents() });
+  const ai = useQuery({ queryKey: ["ai-settings"], queryFn: () => getAiSettings() });
   const [showAi, setShowAi] = useState(false);
   const c = events.data?.counts; const tracked = (c?.status.new ?? 0) + (c?.status.accepted ?? 0);
   const needAi = !!ai.data && !ai.data.provider;
@@ -41,8 +36,8 @@ export function InboxPage() {
 /* ------------------------------------------------------------------ Gmail connection + sync */
 function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi: boolean; showAi: boolean; toggleAi: () => void }) {
   const qc = useQueryClient();
-  const accs = useQuery({ queryKey: ["mail-accounts"], queryFn: () => api.get<Account[]>("/mail/accounts") });
-  const gm = useQuery({ queryKey: ["gmail-status"], queryFn: () => api.get<{ configured: boolean; redirect_uri: string }>("/mail/gmail/status"), staleTime: Infinity });
+  const accs = useQuery({ queryKey: ["mail-accounts"], queryFn: () => getMailAccounts() });
+  const gm = useQuery({ queryKey: ["gmail-status"], queryFn: () => getMailGmailStatus(), staleTime: Infinity });
   const [msg, setMsg] = useState(""); const [prog, setProg] = useState<Prog | null>(null); const [state, setState] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [days, setDays] = usePersisted("inbox:days", 60); const [consent, setConsent] = useState(false); const [auto, setAuto] = useState(false);
   const a = accs.data?.[0];
@@ -53,14 +48,14 @@ function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi:
     setMsg(g === "connected" ? "✓ Gmail connected. Press “Sync now” to read your recent e-mails." : g === "denied" ? "✗ Google sign-in was cancelled." : "✗ Gmail sign-in failed" + (q.get("reason") ? `: ${q.get("reason")}` : "."));
     window.history.replaceState({}, "", window.location.pathname); refresh();
   }, []);
-  const connect = async () => { setMsg(""); try { const { url } = await api.post<{ url: string }>("/mail/gmail/start", {}); window.location.href = url; } catch (e) { setMsg("✗ " + errText(e)); } };
+  const connect = async () => { setMsg(""); try { const { url } = await postMailGmailStart({}); window.location.href = url; } catch (e) { setMsg("✗ " + errText(e)); } };
   const run = async () => {
     if (!a) return; setState("running"); setMsg(""); setProg({ phase: "starting" });
     try {
-      const { task_id } = await api.post<{ task_id: number }>("/mail/sync", { account_id: a.id, days, consent, auto_apply: auto });
+      const { task_id } = await postMailSync({ account_id: a.id, days, consent, auto_apply: auto });
       for (let i = 0; i < 1200; i++) {
         await new Promise((r) => setTimeout(r, 1500));
-        const t = await api.get<{ status: string; progress: Prog; error?: string }>(`/mail/sync/${task_id}`);
+        const t = await getMailSync(task_id);
         setProg(t.progress ?? {}); if (i % 3 === 0) qc.invalidateQueries({ queryKey: ["mail-events"] });
         if (t.status === "failed") { setState("failed"); setMsg("✗ " + (t.error ?? "Sync failed")); break; }
         if (t.status === "done") { setState("done"); break; }
@@ -68,7 +63,7 @@ function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi:
     } catch (e) { setState("failed"); setMsg("✗ " + errText(e)); }
     refresh();
   };
-  const disconnect = async () => { if (window.confirm("Disconnect Gmail? The saved Google access is deleted. Events already extracted stay until you delete them.")) { await api.del(`/mail/accounts/${a!.id}`); setState("idle"); setProg(null); refresh(); } };
+  const disconnect = async () => { if (window.confirm("Disconnect Gmail? The saved Google access is deleted. Events already extracted stay until you delete them.")) { await deleteMailAccount(a!.id); setState("idle"); setProg(null); refresh(); } };
   const pct = prog?.total ? Math.min(100, Math.round(((prog.scanned ?? 0) / prog.total) * 100)) : 0;
   if (!a) return (
     <div className="card inbox-hero fancy">
@@ -118,13 +113,13 @@ function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi:
 function Review() {
   const qc = useQueryClient();
   const [status, setStatus] = useState("new"); const [cat, setCat] = useState(""); const [q, setQ] = useState(""); const [note, setNote] = useState("");
-  const all = useQuery({ queryKey: ["mail-events"], queryFn: () => api.get<Events>("/mail/events") });
-  const list = useQuery({ queryKey: ["mail-events", status, cat, q], queryFn: () => api.get<Events>("/mail/events", { status, category: cat, q }) });
+  const all = useQuery({ queryKey: ["mail-events"], queryFn: () => getMailEvents() });
+  const list = useQuery({ queryKey: ["mail-events", status, cat, q], queryFn: () => getMailEvents({ status, category: cat, q }) });
   const act = async (id: number, a: "accept" | "dismiss") => {
-    const r = await api.post<{ stage?: string | null }>(`/mail/events/${id}/${a}`); if (a === "accept") setNote(r.stage ? `Moved your pipeline job to “${label(r.stage)}”.` : "Kept. No pipeline job was linked, so nothing moved."); qc.invalidateQueries({ queryKey: ["mail-events"] });
+    const r = await postMailEventAction(id, a); if (a === "accept") setNote(r.stage ? `Moved your pipeline job to “${label(r.stage)}”.` : "Kept. No pipeline job was linked, so nothing moved."); qc.invalidateQueries({ queryKey: ["mail-events"] });
   };
-  const edit = async (id: number, body: object) => { await api.patch(`/mail/events/${id}`, body); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
-  const bulk = async (ids: number[], action: string) => { await api.post("/mail/events/bulk", { ids, action }); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
+  const edit = async (id: number, body: object) => { await patchMailEvent(id, body); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
+  const bulk = async (ids: number[], action: string) => { await postMailEventsBulk({ ids, action }); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
   const counts = all.data?.counts; const items = list.data?.items ?? [];
   const pane = usePane("inbox-list", 420, 280, 720); const [sel, setSel] = useState<number | null>(null); const cur = items.find((e) => e.id === sel) ?? items[0];
   const move = (d: number) => { if (!items.length) return; const i = Math.max(0, Math.min(items.length - 1, items.findIndex((e) => e.id === cur?.id) + d)); setSel(items[i].id); requestAnimationFrame(() => document.querySelector(".irow1.sel")?.scrollIntoView({ block: "nearest" })); };
@@ -139,7 +134,7 @@ function Review() {
         <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filter by type"><option value="">All types</option>{CATS.map((c) => <option key={c} value={c}>{label(c)}{counts?.category[c] ? ` (${counts.category[c]})` : ""}</option>)}</select>
         <div className="searchwrap"><input type="search" placeholder="Search company, role or subject" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         {!!sure.length && <button className="btn small" onClick={() => bulk(sure, "accept")}>Accept {sure.length} confident</button>}
-        {!!items.length && <button className="btn ghost small" onClick={async () => { if (window.confirm("Delete everything extracted from your e-mails?")) { await api.del("/mail/events"); qc.invalidateQueries({ queryKey: ["mail-events"] }); } }}>Delete all</button>}
+        {!!items.length && <button className="btn ghost small" onClick={async () => { if (window.confirm("Delete everything extracted from your e-mails?")) { await deleteMailEvents(); qc.invalidateQueries({ queryKey: ["mail-events"] }); } }}>Delete all</button>}
       </div>
       {note && <div className="small ok">{note}</div>}
       <div className="isplit" style={{ "--wl": `${pane.width}px` } as React.CSSProperties}>
@@ -165,7 +160,7 @@ function Review() {
             <div className="link">{e.job ? <>Linked to your pipeline job <b>{e.job.title}</b>{e.suggested_stage && <> → will move to <b>{label(e.suggested_stage)}</b></>}</> : <span className="muted">{e.company_known ? `“${e.company_known}” is in the tracker, but none of your pipeline jobs matches.` : "Not linked to a job."}</span>}</div>
             <div className="foot">
               <span className="conf" title={`${Math.round(e.confidence * 100)}% confident · ${e.classifier}`}><i style={{ width: `${Math.round(e.confidence * 100)}%` }} /></span><span className="muted small">{Math.round(e.confidence * 100)}% · {e.classifier}</span>
-              {e.status === "auto" && <span className="acts"><span className="chip ok">Applied automatically</span><button className="btn ghost small" onClick={async () => { const r = await api.post<{ stage?: string | null }>(`/mail/events/${e.id}/undo`); setNote(r.stage ? `Undone. The job is back in “${label(r.stage)}”.` : "Undone."); qc.invalidateQueries({ queryKey: ["mail-events"] }); qc.invalidateQueries({ queryKey: ["pipeline"] }); }}>Undo</button></span>}
+              {e.status === "auto" && <span className="acts"><span className="chip ok">Applied automatically</span><button className="btn ghost small" onClick={async () => { const r = await postMailEventUndo(e.id); setNote(r.stage ? `Undone. The job is back in “${label(r.stage)}”.` : "Undone."); qc.invalidateQueries({ queryKey: ["mail-events"] }); qc.invalidateQueries({ queryKey: ["pipeline"] }); }}>Undo</button></span>}
               {e.status === "new" && <span className="acts">
                 <select value={e.category} onChange={(x) => edit(e.id, { category: x.target.value })} aria-label="Change category">{CATS.map((c) => <option key={c} value={c}>{label(c)}</option>)}</select>
                 <button className="btn ghost small" onClick={() => act(e.id, "dismiss")}>Dismiss</button>
@@ -180,10 +175,9 @@ function Review() {
 }
 
 
-type Run = { id: number; status: string; at: string; error?: string | null; stats: Record<string, number> };
 /** The last few mailbox syncs, so a failed or empty run is never a mystery. */
 function SyncHistory() {
-  const q = useQuery({ queryKey: ["mail-history"], queryFn: () => api.get<Run[]>("/mail/sync-history") }); const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: ["mail-history"], queryFn: () => getMailSyncHistory() }); const [open, setOpen] = useState(false);
   if (!q.data?.length) return null;
   return (<div className="small"><button className="btn ghost small" onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} sync history</button>
     {open && <table className="table"><thead><tr><th>When</th><th>Status</th><th>Read</th><th>Found</th><th>Auto</th><th>AI failed</th></tr></thead><tbody>{q.data.map((r) => <tr key={r.id}><td>{new Date(r.at).toLocaleString()}</td><td className={r.status === "failed" ? "err" : ""} title={r.error ?? ""}>{r.status}</td><td>{r.stats.scanned ?? "–"}</td><td>{r.stats.found ?? "–"}</td><td>{r.stats.auto_applied ?? 0}</td><td>{r.stats.ai_failed ?? 0}</td></tr>)}</tbody></table>}</div>);

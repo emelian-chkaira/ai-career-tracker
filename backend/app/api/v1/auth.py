@@ -1,25 +1,20 @@
-from sqlalchemy import select
-from fastapi import APIRouter, Depends, Request, Response, HTTPException, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import current_user, client_ip
-from app.core import ratelimit, security
+from app.core import ratelimit
 from app.models import User
 from app.schemas.auth import RegisterIn, LoginIn, RefreshIn, TokenOut, UserOut, ProfileIn, PasswordChangeIn, EmailIn, TokenIn, ResetIn, GoogleIn
-from app.services import auth_service as svc, account_service as acct, alert_service, google_service, firebase_service as fb
+from app.services import auth_service as svc, account_service as acct, google_service, firebase_service as fb
+from app.usecases import auth as uc
+from app.usecases.auth import COOKIE, _flush_mail
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-COOKIE = "refresh_token"
 
 
 def _limit(request: Request):
     if not ratelimit.allow("auth:" + client_ip(request), settings.auth_rate_limit_per_min): raise HTTPException(429, "too many attempts, slow down")
-
-
-def _flush_mail():
-    from app.core.db import SessionLocal
-    with SessionLocal() as s: alert_service.send_outbox(s)
 
 
 def _respond(response: Response, user: User, access: str, refresh: str) -> TokenOut:
@@ -60,39 +55,18 @@ def logout(request: Request, response: Response, body: RefreshIn | None = None, 
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: User = Depends(current_user)): return user
+def me(user: User = Depends(current_user)):
+    return uc.me(user=user)
 
 
 @router.put("/profile", response_model=UserOut)
 def update_profile(body: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from app.crawler import sectors
-    d = body.model_dump(exclude_unset=True, exclude_none=True)
-    if "sectors" in d: d["sectors"] = [x for x in dict.fromkeys(d["sectors"]) if x in sectors.SECTORS]
-    from app.crawler import places
-    if "countries" in d: d["countries"] = [c for c in dict.fromkeys(x.upper() for x in d["countries"]) if c in places.COUNTRIES]
-    if "regions" in d: d["regions"] = [r for r in dict.fromkeys(d["regions"]) if r in places.REGIONS and r != "world"]
-    if "work_modes" in d: d["work_modes"] = [m for m in dict.fromkeys(d["work_modes"]) if m in ("onsite", "hybrid", "remote")]
-    if "countries" in d and d["countries"]: d["country"] = d["countries"][0]
-    for k in ("skills", "titles", "cities", "keywords"):
-        if k in d: d[k] = [x.strip()[:80] for x in dict.fromkeys(d[k]) if x and x.strip()]
-    if "prefs" in d: d["prefs"] = {**(user.profile or {}).get("prefs", {}), **{k: v for k, v in d["prefs"].items() if isinstance(k, str) and len(k) <= 40}}
-    if len(str(d.get("prefs", ""))) > 4000: raise HTTPException(400, "preferences are too large")
-    user.profile = {**(user.profile or {}), **d}; db.commit()
-    from app.services import focus_service, policy_service
-    focus_service.reset(); policy_service._cache["v"] = None                      # what the crawler collects follows your choices
-    out = UserOut.model_validate(user)
-    if "countries" in d or "regions" in d:                                         # your places drive the crawler
-        from app.services import coverage_service
-        try: out.crawl = coverage_service.ensure(db, user)
-        except ValueError: out.crawl = None
-    return out
+    return uc.update_profile(body=body, user=user, db=db)
 
 
 @router.post("/password", status_code=204)
 def change_password(body: PasswordChangeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if settings.firebase_on: fb.change_password(user, body.current_password, body.new_password); return
-    if not security.verify_password(body.current_password, user.password_hash): raise HTTPException(400, "current password is wrong")
-    user.password_hash = security.hash_password(body.new_password); db.commit()
+    return uc.change_password(body=body, user=user, db=db)
 
 
 @router.post("/verify/send", status_code=202)
@@ -124,8 +98,7 @@ def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db
 
 @router.get("/config")
 def auth_config(db: Session = Depends(get_db)):
-    return {"google_client_id": (settings.google_ids or [None])[0], "provider": "firebase" if settings.firebase_on else "local",
-            "first_run": db.scalar(select(User.id).limit(1)) is None}                          # a fresh install: the web app opens its guide
+    return uc.auth_config(db=db)
 
 
 @router.post("/google", response_model=TokenOut)
