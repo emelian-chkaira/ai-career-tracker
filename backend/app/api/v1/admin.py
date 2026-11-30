@@ -7,6 +7,7 @@ from app.models import User
 from fastapi.responses import StreamingResponse
 from app.usecases import admin as uc
 from app.schemas.admin import BoardPlanIn, BulkCompanies, CompanyPatch, JobBulk, PerfIn, PolicyIn, ScheduleIn, TaskIn
+from app.schemas.responses import AdminUserOut, CrawlTaskOut, doc
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(operator_user)])
 
@@ -16,7 +17,7 @@ def create_task(body: TaskIn, db: Session = Depends(get_db)):
     return uc.create_task(body=body, db=db)
 
 
-@router.get("/tasks")
+@router.get("/tasks", responses=doc(list[CrawlTaskOut]))
 def tasks(db: Session = Depends(get_db)):
     return uc.tasks(db=db)
 
@@ -96,7 +97,7 @@ def maintenance(action: str, body: dict | None = None, db: Session = Depends(get
     return uc.maintenance(action=action, body=body, db=db)
 
 
-@router.get("/users", dependencies=[Depends(admin_user)])
+@router.get("/users", dependencies=[Depends(admin_user)], responses=doc(list[AdminUserOut]))
 def users(db: Session = Depends(get_db)):
     return uc.users(db=db)
 

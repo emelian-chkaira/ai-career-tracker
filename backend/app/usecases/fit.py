@@ -1,12 +1,12 @@
 """What the /fit endpoints do. No web framework here: routes call these."""
 import threading
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 from app.models import User, Job, Task
 from app.services import docs_service as ds, fit_service as fs, llm_service as llm, task_service
 from app.services.ai_cfg import require, http_error
 from app.core.errors import AppError
 from app.schemas.fit import CvIn, DraftIn, ScoreMany, ScoreOne
+from app.repositories import jobs as job_repo
 
 
 # ------------------------------------------------------------------ scores
@@ -18,7 +18,7 @@ def _need_cv(db: Session, user: User, cv_id: int | None = None) -> tuple[dict, s
 
 
 def _job(db: Session, jid: int) -> Job:
-    j = db.scalar(select(Job).where(Job.id == jid).options(selectinload(Job.company)))
+    j = job_repo.with_company(db, jid)
     if not j: raise AppError(404, "job not found")
     return j
 
@@ -34,7 +34,7 @@ def _run(tid: int):
             task_service.progress(db, t, **st); fails = 0
             known = fs.scores_for(db, user.id, ids)
             for jid in ids:
-                j = db.scalar(select(Job).where(Job.id == jid).options(selectinload(Job.company)))
+                j = job_repo.with_company(db, jid)
                 if not j: st["done"] += 1; continue
                 before = known[jid].created_at if jid in known else None
                 try:

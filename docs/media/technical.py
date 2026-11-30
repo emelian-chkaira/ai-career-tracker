@@ -21,7 +21,7 @@ def box(x, y, w, h, color, fill, title, lines=()):
 out.append(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
 t(60, 78, "AI Career Tracker", 46, 900, "#b91c1c", "start")
 t(60, 128, "Under the Hood", 46, 900, "#1d4ed8", "start")
-t(62, 158, "hybrid search  ·  SKIP LOCKED task queue  ·  ingest pipeline  ·  auth and encryption  ·  AI scoring with hard caps  ·  indexes", 15, 600, "#475569", "start")
+t(62, 158, "hybrid search  ·  database task queue  ·  ingest pipeline  ·  auth and encryption  ·  AI scoring with hard caps  ·  indexes", 15, 600, "#475569", "start")
 
 # ------------------------------------------------------------------ A: search
 card(60, 220, 1320, 350, "#4338ca", "#eef2ff", "A · One search, three engines fused:  GET /api/v1/jobs?q=…&mode=…", "#4338ca")
@@ -38,9 +38,9 @@ arrow([(1051, 392), (1089, 392)], "violet", dash=False)
 chip(1040, 520, "Smart = hybrid · Exact = LinkedIn-style · Related = keyword · Meaning = semantic", "#e0e7ff", size=11)
 
 # ------------------------------------------------------------------ B: queue
-card(60, 610, 640, 410, "#0e7490", "#ecfeff", "B · Task queue and worker:  tasks table, SKIP LOCKED", "#0e7490")
+card(60, 610, 640, 410, "#0e7490", "#ecfeff", "B · Task queue and worker:  tasks table, one claim at a time", "#0e7490")
 box(72, 660, 190, 120, "#b45309", "#fffbeb", "API / scheduler", ["INSERT INTO tasks", "  status = 'queued'", "scan · discover · boards", "mail_sync · tailor_cv"])
-box(280, 660, 190, 120, "#0e7490", "#ecfeff", "Claim one task", ["UPDATE … WHERE id =", " (SELECT … FOR UPDATE", "  SKIP LOCKED LIMIT 1)", "RETURNING id"])
+box(280, 660, 190, 120, "#0e7490", "#ecfeff", "Claim one task", ["advisory lock, then", "oldest task that may", "run now: UPDATE …", "RETURNING id"])
 box(488, 660, 200, 120, "#15803d", "#f0fdf4", "Worker pool", ["ThreadPool: N sites", "at once, one browser", "pool, crawl memory", "run more containers"])
 arrow([(264, 722), (278, 722)], "brown", dash=False); arrow([(472, 722), (486, 722)], "teal", dash=False)
 box(72, 830, 190, 120, "#be185d", "#fdf2f8", "Handlers", ["HANDLERS = {scan_all,", " discover, board_search,", " embed, mail_sync,", " tailor_cv, …}"])
@@ -90,7 +90,7 @@ box(762, 1385, 602, 100, "#7c3aed", "#f5f3ff", "Fact guard in CV tailoring", ["e
 # ------------------------------------------------------------------ F: indexes + API
 card(60, 1560, 1320, 130, "#1d4ed8", "#eff6ff", "F · Data and API surface", "#1d4ed8")
 cs = [("ix_jobs_search_vector  GIN", "#15803d"), ("ix_jobs_title_trgm  GIN gin_trgm_ops", "#15803d"), ("ix_jobs_embedding  HNSW vector_cosine_ops", "#be185d"),
-      ("~150 REST endpoints · 16 routers · /api/v1", "#1d4ed8"), ("Alembic migrations", "#b45309"), ("pytest on real Postgres: 165", "#0e7490")]
+      ("~150 REST endpoints · 16 routers · /api/v1", "#1d4ed8"), ("Alembic migrations", "#b45309"), ("pytest on real Postgres: 273", "#0e7490")]
 xs = [260, 540, 840, 1130]
 for i, (s, c) in enumerate(cs[:3]): chip(300 + i * 360, 1614, s, "#dcfce7" if c == "#15803d" else "#fce7f3", size=12)
 for i, (s, c) in enumerate(cs[3:]): chip(300 + i * 360, 1654, s, "#dbeafe" if c == "#1d4ed8" else ("#fef3c7" if c == "#b45309" else "#cffafe"), size=12)

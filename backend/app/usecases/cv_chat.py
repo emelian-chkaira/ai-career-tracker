@@ -1,16 +1,16 @@
 """What the /cv_chat endpoints do. No web framework here: routes call these."""
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 from app.models import Job, User
 from app.services import chat_service as cs, docs_service as ds, fit_service as fs, llm_service as llm
 from app.services.ai_cfg import require, http_error
 from app.core.errors import AppError
 from app.schemas.cv_chat import ChatIn, SuggestIn
+from app.repositories import jobs as job_repo
 
 
 def _job(db: Session, jid: int | None) -> Job | None:
     if jid is None: return None
-    j = db.scalar(select(Job).where(Job.id == jid).options(selectinload(Job.company)))
+    j = job_repo.with_company(db, jid)
     if not j: raise AppError(404, "job not found")
     return j
 

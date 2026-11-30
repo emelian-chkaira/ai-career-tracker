@@ -5,7 +5,7 @@ import { label } from "@/shared/lib/format";
 import { Drawer, Splitter, usePane, usePersisted } from "@/shared/ui/kit";
 import { useShortcuts } from "@/shared/lib/useShortcuts";
 import { AiPanel, type AiSettings, errText } from "@/features/ai/AiPanel";
-import { deleteMailAccount, deleteMailEvents, getAiSettings, getMailAccounts, getMailEvents, getMailGmailStatus, getMailSync, getMailSyncHistory, patchMailEvent, postMailEventAction, postMailEventUndo, postMailEventsBulk, postMailGmailStart, postMailSync, type Prog } from "./api";
+import { deleteMailAccount, deleteMailEvents, getAiSettings, getMailAccounts, getMailEvents, getGmailStatus, getMailSyncStatus, getMailSyncHistory, updateMailEvent, actOnMailEvent, undoMailEvent, bulkMailEvents, connectGmail, startMailSync, type Prog } from "./api";
 
 
 const CATS = ["application_received", "interview_invite", "assessment", "offer", "rejection", "recruiter_outreach"];
@@ -37,7 +37,7 @@ export function InboxPage() {
 function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi: boolean; showAi: boolean; toggleAi: () => void }) {
   const qc = useQueryClient();
   const accs = useQuery({ queryKey: ["mail-accounts"], queryFn: () => getMailAccounts() });
-  const gm = useQuery({ queryKey: ["gmail-status"], queryFn: () => getMailGmailStatus(), staleTime: Infinity });
+  const gm = useQuery({ queryKey: ["gmail-status"], queryFn: () => getGmailStatus(), staleTime: Infinity });
   const [msg, setMsg] = useState(""); const [prog, setProg] = useState<Prog | null>(null); const [state, setState] = useState<"idle" | "running" | "done" | "failed">("idle");
   const [days, setDays] = usePersisted("inbox:days", 60); const [consent, setConsent] = useState(false); const [auto, setAuto] = useState(false);
   const a = accs.data?.[0];
@@ -48,14 +48,14 @@ function Connection({ ai, needAi, showAi, toggleAi }: { ai?: AiSettings; needAi:
     setMsg(g === "connected" ? "✓ Gmail connected. Press “Sync now” to read your recent e-mails." : g === "denied" ? "✗ Google sign-in was cancelled." : "✗ Gmail sign-in failed" + (q.get("reason") ? `: ${q.get("reason")}` : "."));
     window.history.replaceState({}, "", window.location.pathname); refresh();
   }, []);
-  const connect = async () => { setMsg(""); try { const { url } = await postMailGmailStart({}); window.location.href = url; } catch (e) { setMsg("✗ " + errText(e)); } };
+  const connect = async () => { setMsg(""); try { const { url } = await connectGmail({}); window.location.href = url; } catch (e) { setMsg("✗ " + errText(e)); } };
   const run = async () => {
     if (!a) return; setState("running"); setMsg(""); setProg({ phase: "starting" });
     try {
-      const { task_id } = await postMailSync({ account_id: a.id, days, consent, auto_apply: auto });
+      const { task_id } = await startMailSync({ account_id: a.id, days, consent, auto_apply: auto });
       for (let i = 0; i < 1200; i++) {
         await new Promise((r) => setTimeout(r, 1500));
-        const t = await getMailSync(task_id);
+        const t = await getMailSyncStatus(task_id);
         setProg(t.progress ?? {}); if (i % 3 === 0) qc.invalidateQueries({ queryKey: ["mail-events"] });
         if (t.status === "failed") { setState("failed"); setMsg("✗ " + (t.error ?? "Sync failed")); break; }
         if (t.status === "done") { setState("done"); break; }
@@ -116,10 +116,10 @@ function Review() {
   const all = useQuery({ queryKey: ["mail-events"], queryFn: () => getMailEvents() });
   const list = useQuery({ queryKey: ["mail-events", status, cat, q], queryFn: () => getMailEvents({ status, category: cat, q }) });
   const act = async (id: number, a: "accept" | "dismiss") => {
-    const r = await postMailEventAction(id, a); if (a === "accept") setNote(r.stage ? `Moved your pipeline job to “${label(r.stage)}”.` : "Kept. No pipeline job was linked, so nothing moved."); qc.invalidateQueries({ queryKey: ["mail-events"] });
+    const r = await actOnMailEvent(id, a); if (a === "accept") setNote(r.stage ? `Moved your pipeline job to “${label(r.stage)}”.` : "Kept. No pipeline job was linked, so nothing moved."); qc.invalidateQueries({ queryKey: ["mail-events"] });
   };
-  const edit = async (id: number, body: object) => { await patchMailEvent(id, body); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
-  const bulk = async (ids: number[], action: string) => { await postMailEventsBulk({ ids, action }); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
+  const edit = async (id: number, body: object) => { await updateMailEvent(id, body); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
+  const bulk = async (ids: number[], action: string) => { await bulkMailEvents({ ids, action }); qc.invalidateQueries({ queryKey: ["mail-events"] }); };
   const counts = all.data?.counts; const items = list.data?.items ?? [];
   const pane = usePane("inbox-list", 420, 280, 720); const [sel, setSel] = useState<number | null>(null); const cur = items.find((e) => e.id === sel) ?? items[0];
   const move = (d: number) => { if (!items.length) return; const i = Math.max(0, Math.min(items.length - 1, items.findIndex((e) => e.id === cur?.id) + d)); setSel(items[i].id); requestAnimationFrame(() => document.querySelector(".irow1.sel")?.scrollIntoView({ block: "nearest" })); };
@@ -160,7 +160,7 @@ function Review() {
             <div className="link">{e.job ? <>Linked to your pipeline job <b>{e.job.title}</b>{e.suggested_stage && <> → will move to <b>{label(e.suggested_stage)}</b></>}</> : <span className="muted">{e.company_known ? `“${e.company_known}” is in the tracker, but none of your pipeline jobs matches.` : "Not linked to a job."}</span>}</div>
             <div className="foot">
               <span className="conf" title={`${Math.round(e.confidence * 100)}% confident · ${e.classifier}`}><i style={{ width: `${Math.round(e.confidence * 100)}%` }} /></span><span className="muted small">{Math.round(e.confidence * 100)}% · {e.classifier}</span>
-              {e.status === "auto" && <span className="acts"><span className="chip ok">Applied automatically</span><button className="btn ghost small" onClick={async () => { const r = await postMailEventUndo(e.id); setNote(r.stage ? `Undone. The job is back in “${label(r.stage)}”.` : "Undone."); qc.invalidateQueries({ queryKey: ["mail-events"] }); qc.invalidateQueries({ queryKey: ["pipeline"] }); }}>Undo</button></span>}
+              {e.status === "auto" && <span className="acts"><span className="chip ok">Applied automatically</span><button className="btn ghost small" onClick={async () => { const r = await undoMailEvent(e.id); setNote(r.stage ? `Undone. The job is back in “${label(r.stage)}”.` : "Undone."); qc.invalidateQueries({ queryKey: ["mail-events"] }); qc.invalidateQueries({ queryKey: ["pipeline"] }); }}>Undo</button></span>}
               {e.status === "new" && <span className="acts">
                 <select value={e.category} onChange={(x) => edit(e.id, { category: x.target.value })} aria-label="Change category">{CATS.map((c) => <option key={c} value={c}>{label(c)}</option>)}</select>
                 <button className="btn ghost small" onClick={() => act(e.id, "dismiss")}>Dismiss</button>

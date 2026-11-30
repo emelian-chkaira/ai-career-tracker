@@ -6,6 +6,7 @@ from app.core.deps import current_user
 from app.models import User
 from app.usecases import track as uc
 from app.schemas.track import EventIn, TaskIn, TaskPatch, TrackIn
+from app.schemas.responses import JobTaskOut, doc
 
 router = APIRouter(prefix="/me", tags=["tracking"])
 
@@ -40,12 +41,12 @@ def my_follow_ups(days: int = 14, db: Session = Depends(get_db), user: User = De
     return uc.my_follow_ups(days=days, db=db, user=user)
 
 
-@router.get("/jobs/{job_id}/tasks")
+@router.get("/jobs/{job_id}/tasks", responses=doc(list[JobTaskOut]))
 def list_tasks(job_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.list_tasks(job_id=job_id, db=db, user=user)
 
 
-@router.post("/jobs/{job_id}/tasks", status_code=201)
+@router.post("/jobs/{job_id}/tasks", status_code=201, responses=doc(JobTaskOut, 201))
 def add_task(job_id: int, body: TaskIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.add_task(job_id=job_id, body=body, db=db, user=user)
 

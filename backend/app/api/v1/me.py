@@ -6,11 +6,12 @@ from app.core.deps import current_user
 from app.models import User
 from app.usecases import me as uc
 from app.schemas.me import SearchIn, StageIn
+from app.schemas.responses import FollowedCompany, NotificationsOut, PipelineOut, SavedSearchOut, doc
 
 router = APIRouter(prefix="/me", tags=["me"])
 
 
-@router.get("/pipeline")
+@router.get("/pipeline", responses=doc(PipelineOut))
 def pipeline(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.pipeline(db=db, user=user)
 
@@ -25,12 +26,12 @@ def remove_from_pipeline(job_id: int, db: Session = Depends(get_db), user: User 
     return uc.remove_from_pipeline(job_id=job_id, db=db, user=user)
 
 
-@router.get("/searches")
+@router.get("/searches", responses=doc(list[SavedSearchOut]))
 def list_searches(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.list_searches(db=db, user=user)
 
 
-@router.post("/searches", status_code=201)
+@router.post("/searches", status_code=201, responses=doc(SavedSearchOut, 201))
 def create_search(body: SearchIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.create_search(body=body, db=db, user=user)
 
@@ -50,7 +51,7 @@ def preview_search(sid: int, db: Session = Depends(get_db), user: User = Depends
     return uc.preview_search(sid=sid, db=db, user=user)
 
 
-@router.get("/notifications")
+@router.get("/notifications", responses=doc(NotificationsOut))
 def notifications(unread: bool = False, limit: int = Query(30, le=100), db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.notifications(unread=unread, limit=limit, db=db, user=user)
 
@@ -65,7 +66,7 @@ def mark_all(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.mark_all(db=db, user=user)
 
 
-@router.get("/following")
+@router.get("/following", responses=doc(list[FollowedCompany]))
 def following(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.following(db=db, user=user)
 

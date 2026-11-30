@@ -3,8 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { flag } from "@/shared/lib/geo";
 import { BoardIcon, boardName } from "@/shared/ui/BoardIcon";
 import { ActionButton, ago, num } from "./ui";
-import { getRunningTasks, postAdminTaskAction, type TaskRow, type Waiting } from "./api";
-export type { TaskRow, Waiting } from "./api";
+import { getRunningTasks, controlTask, type TaskRow, type Waiting } from "./api";
 
 
 /** Plain-language names for every task the worker can run. */
@@ -58,7 +57,7 @@ function doingNow(t: TaskRow): React.ReactNode {
 export function TaskCard({ t, compact = false }: { t: TaskRow; compact?: boolean }) {
   const qc = useQueryClient(); const i = info(t.kind); const p = (t.progress ?? {}) as Record<string, unknown>;
   const total = Number(p.total ?? 0), done = Number(p.done ?? 0), pct = total ? Math.round((done / total) * 100) : null;
-  const act = async (a: "pause" | "resume" | "cancel") => { await postAdminTaskAction(t.id, a); await qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
+  const act = async (a: "pause" | "resume" | "cancel") => { await controlTask(t.id, a); await qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
   const st = t.status === "paused" ? "paused" : t.status === "queued" ? "queued" : "running";
   const plan = p.plan as { terms?: string[]; countries?: string[]; sites?: string[] } | undefined;
   return (<div className={`tcard ${st}`}>

@@ -1,5 +1,4 @@
 """What the /auth endpoints do. No web framework here: routes call these."""
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core import security
@@ -7,6 +6,7 @@ from app.models import User
 from app.schemas.auth import UserOut, ProfileIn, PasswordChangeIn
 from app.services import alert_service, firebase_service as fb
 from app.core.errors import AppError
+from app.repositories import users as user_repo
 
 
 COOKIE = "refresh_token"
@@ -53,4 +53,4 @@ def change_password(body: PasswordChangeIn, user: User, db: Session):
 
 def auth_config(db: Session):
     return {"google_client_id": (settings.google_ids or [None])[0], "provider": "firebase" if settings.firebase_on else "local",
-            "first_run": db.scalar(select(User.id).limit(1)) is None}                          # a fresh install: the web app opens its guide
+            "first_run": not user_repo.any_exists(db)}                          # a fresh install: the web app opens its guide

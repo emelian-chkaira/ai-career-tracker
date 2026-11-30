@@ -5,7 +5,7 @@ import { ApiError } from "@/shared/api/client";
 import { Dock } from "@/shared/ui/kit";
 import { isExternalAi, useAiSettings } from "@/features/ai/AiPanel";
 import { getConsent, setConsentStored } from "@/features/fit/api";
-import { getCvCoachGap, postCvCoach, postCvCoachApply, type Proposal } from "./api";
+import { getCoachGaps, askCoach, applyCoachProposals, type Proposal } from "./api";
 
 interface Turn { role: "user" | "assistant"; content: string; proposals?: Proposal[]; done?: Record<number, "yes" | "no"> }
 const KIND: Record<Proposal["kind"], string> = { skill: "Skill", bullet: "Bullet", project: "Project", summary: "Summary" };
@@ -13,7 +13,7 @@ const KIND: Record<Proposal["kind"], string> = { skill: "Skill", bullet: "Bullet
 /** A floating chat: tell the AI what you can do, it writes it as CV additions, you edit and accept each one. Never changes the CV by itself. */
 export function CoachDock({ jobId, title, onClose }: { jobId: number; title: string; onClose(): void }) {
   const qc = useQueryClient(); const ai = useAiSettings();
-  const gaps = useQuery({ queryKey: ["coach-gaps", jobId], retry: false, queryFn: () => getCvCoachGap(jobId) });
+  const gaps = useQuery({ queryKey: ["coach-gaps", jobId], retry: false, queryFn: () => getCoachGaps(jobId) });
   const [turns, setTurns] = useState<Turn[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [consent, setConsent] = useState(getConsent()); const end = useRef<HTMLDivElement>(null);
   const external = isExternalAi(ai.data); const ready = !!ai.data?.provider && (!external || consent);
@@ -23,14 +23,14 @@ export function CoachDock({ jobId, title, onClose }: { jobId: number; title: str
     if (!m.trim() || busy) return; setBusy(true); setErr(""); const history = turns.map((t) => ({ role: t.role, content: t.content }));
     setTurns((t) => [...t, { role: "user", content: m }]); setText("");
     try {
-      const r = await postCvCoach({ message: m, job_id: jobId, history, consent });
+      const r = await askCoach({ message: m, job_id: jobId, history, consent });
       setTurns((t) => [...t, { role: "assistant", content: r.reply, proposals: r.proposals, done: {} }]);
     } catch (e) { setErr(e instanceof ApiError ? e.message : (e as Error).message); } finally { setBusy(false); }
   };
   const edit = (ti: number, pi: number, v: string) => setTurns((ts) => ts.map((t, i) => i !== ti ? t : { ...t, proposals: t.proposals!.map((p, j) => j === pi ? { ...p, text: v } : p) }));
   const decide = async (ti: number, pis: number[], yes: boolean) => {
     const t = turns[ti]; if (yes) {
-      try { await postCvCoachApply({ proposals: pis.map((i) => t.proposals![i]) }); await Promise.all([qc.invalidateQueries({ queryKey: ["stored-cv"] }), qc.invalidateQueries({ queryKey: ["coach-gaps", jobId] }), qc.invalidateQueries({ queryKey: ["jobs"] })]); }
+      try { await applyCoachProposals({ proposals: pis.map((i) => t.proposals![i]) }); await Promise.all([qc.invalidateQueries({ queryKey: ["stored-cv"] }), qc.invalidateQueries({ queryKey: ["coach-gaps", jobId] }), qc.invalidateQueries({ queryKey: ["jobs"] })]); }
       catch (e) { setErr(e instanceof ApiError ? e.message : (e as Error).message); return; }
     }
     setTurns((ts) => ts.map((x, i) => i !== ti ? x : { ...x, done: { ...x.done, ...Object.fromEntries(pis.map((p) => [p, yes ? "yes" : "no"])) } }));

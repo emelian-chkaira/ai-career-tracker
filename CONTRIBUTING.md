@@ -6,3 +6,5 @@
 - Adding a job system (ATS): write an adapter in `backend/app/crawler/discovery.py` returning `list[dict(title, location, url, description, posted_at)]` or `None`, register it in `ADAPTERS` and `ATS_PATTERNS`, and add a test with a fixture.
 - Database changes: add an Alembic migration in `backend/migrations/versions/`.
 - Keep crawling polite: honour robots.txt, keep the rate limits, never work around a block. Job-board search is optional, off by default and meant for personal use.
+- Layers: read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding an endpoint or a screen; the architecture tests enforce it.
+- Everyday commands: `make help`.

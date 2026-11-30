@@ -4,9 +4,8 @@ import { Switch } from "@/shared/ui/kit";
 import { flag } from "@/shared/lib/geo";
 import { PlacePicker } from "@/features/onboarding/SetupWizard";
 import { ActionButton, num, useNotify } from "./ui";
-import { getAdminPolicy, getAdminSchedule, postAdminMaintenancePurge, postAdminTasks, putAdminPolicy, putAdminSchedule, saveSchedule, type Schedule } from "./api";
+import { getPolicy, getSchedule, purgeOldJobs, startTask, savePolicy, setScheduleEnabled, saveSchedule, type Schedule } from "./api";
 
-export type { WorkerRow, WorkerStatus } from "./api";
 import type { WorkerStatus } from "./api";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -21,7 +20,7 @@ export function PauseButton({ schedule, isAdmin }: { schedule?: Sched; isAdmin: 
   if (!schedule) return null;
   const on = schedule.enabled;
   const flip = async () => {
-    await putAdminSchedule({ ...schedule, enabled: !on });
+    await setScheduleEnabled({ ...schedule, enabled: !on });
     await Promise.all([qc.invalidateQueries({ queryKey: ["admin-worker"] }), qc.invalidateQueries({ queryKey: ["admin-schedule"] })]);
     notify(on ? "Paused. No new career sites are started; the ones already open finish in a minute or two." : "Resumed. The crawler starts reading career sites again within seconds.", "ok");
   };
@@ -65,14 +64,14 @@ export function WorkerList({ s, title }: { s?: WorkerStatus; title: (kind: strin
 
 export function ScheduleCard({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient(); const notify = useNotify();
-  const q = useQuery({ queryKey: ["admin-schedule"], refetchInterval: 30000, queryFn: () => getAdminSchedule() });
+  const q = useQuery({ queryKey: ["admin-schedule"], refetchInterval: 30000, queryFn: () => getSchedule() });
   const [v, setV] = useState<Schedule | null>(null);
   useEffect(() => { if (q.data && !v) setV(q.data); }, [q.data, v]);
   if (!v) return <div className="card muted">Loading schedule…</div>;
   const set = (p: Partial<Schedule>) => setV({ ...v, ...p });
   const dirty = JSON.stringify({ ...v, allowed_now: 0, why: 0, next_start: 0 }) !== JSON.stringify({ ...q.data, allowed_now: 0, why: 0, next_start: 0 });
   const allDay = v.start === "00:00" && v.end === "24:00";
-  const save = async () => { const cur = await getAdminSchedule(); const r = await saveSchedule({ ...v, parallel: cur.parallel }); setV(r); await qc.invalidateQueries({ queryKey: ["admin-schedule"] }); await qc.invalidateQueries({ queryKey: ["admin-worker"] }); notify(r.allowed_now ? "Saved. The crawler is allowed to run now." : `Saved. Paused: ${r.why}${r.next_start ? `, starts ${at(r.next_start)}` : ""}.`, "ok"); };
+  const save = async () => { const cur = await getSchedule(); const r = await saveSchedule({ ...v, parallel: cur.parallel }); setV(r); await qc.invalidateQueries({ queryKey: ["admin-schedule"] }); await qc.invalidateQueries({ queryKey: ["admin-worker"] }); notify(r.allowed_now ? "Saved. The crawler is allowed to run now." : `Saved. Paused: ${r.why}${r.next_start ? `, starts ${at(r.next_start)}` : ""}.`, "ok"); };
   return (<div className="card stack"><div className="row"><h2 style={{ margin: 0 }}>Schedule</h2><span className={`chip ${q.data?.allowed_now ? "ok" : "warn"} right`}>{q.data?.allowed_now ? "Allowed now" : `Paused${q.data?.next_start ? ` until ${at(q.data.next_start)}` : ""}`}</span></div>
     <fieldset disabled={!isAdmin} className="sched">
       <Switch checked={v.enabled} onChange={(e) => set({ enabled: e })} label="Crawl automatically" />
@@ -88,14 +87,14 @@ export function ScheduleCard({ isAdmin }: { isAdmin: boolean }) {
 
 export function CountriesCard({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient(); const notify = useNotify();
-  const q = useQuery({ queryKey: ["admin-policy"], queryFn: () => getAdminPolicy() });
+  const q = useQuery({ queryKey: ["admin-policy"], queryFn: () => getPolicy() });
   const [cs, setCs] = useState<string[] | null>(null); const [remote, setRemote] = useState(true);
   useEffect(() => { if (q.data && cs === null) { setCs(q.data.countries); setRemote(q.data.keep_remote); } }, [q.data, cs]);
   if (!q.data || cs === null) return <div className="card muted">Loading countries…</div>;
   const name = (c: string) => q.data!.places.countries.find((x) => x.code === c)?.name ?? c;
   const dirty = JSON.stringify(cs) !== JSON.stringify(q.data.countries) || remote !== q.data.keep_remote;
-  const save = async () => { const p = q.data!; await putAdminPolicy({ countries: cs, keep_remote: remote, keep_domains: (p as unknown as { saved_domains?: string[]; keep_domains: string[] }).saved_domains ?? p.keep_domains, max_job_age_days: (p as unknown as { max_job_age_days: number }).max_job_age_days, delete_expired_after_days: (p as unknown as { delete_expired_after_days: number }).delete_expired_after_days }); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); qc.invalidateQueries({ queryKey: ["sectors"] }); notify("Saved. New postings from these countries are kept from now on.", "ok"); };
-  const discover = async (c: string) => { const r = await postAdminTasks({ kind: "discover_country", payload: { country: c } }); notify(`Looking for employers in ${name(c)} (task #${r.id}). Their jobs follow on the next scans.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
+  const save = async () => { const p = q.data!; await savePolicy({ countries: cs, keep_remote: remote, keep_domains: (p as unknown as { saved_domains?: string[]; keep_domains: string[] }).saved_domains ?? p.keep_domains, max_job_age_days: (p as unknown as { max_job_age_days: number }).max_job_age_days, delete_expired_after_days: (p as unknown as { delete_expired_after_days: number }).delete_expired_after_days }); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); qc.invalidateQueries({ queryKey: ["sectors"] }); notify("Saved. New postings from these countries are kept from now on.", "ok"); };
+  const discover = async (c: string) => { const r = await startTask({ kind: "discover_country", payload: { country: c } }); notify(`Looking for employers in ${name(c)} (task #${r.id}). Their jobs follow on the next scans.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
   return (<div className="card stack"><div className="row"><h2 style={{ margin: 0 }}>Countries to collect</h2><span className="small muted right">{cs.length ? `${cs.length} countries` : "every country"}</span></div>
     <div className="small muted">The crawler keeps postings located in these countries{remote ? ", plus remote jobs open to them" : ""}. Users then pick any of them in their own feed.</div>
     {isAdmin ? <PlacePicker countries={cs} regions={[]} onChange={(c, r) => setCs([...new Set([...c, ...r.flatMap((k) => q.data!.places.regions.find((x) => x.key === k)?.countries ?? [])])])} />
@@ -113,18 +112,18 @@ const RECENT: [number, string][] = [[10, "Last 10 days"], [30, "Last month"], [9
 /** How recent a posting must be to be collected: applies to career pages and job boards, and old stored jobs can be removed in one click. */
 export function RecencyCard({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient(); const notify = useNotify();
-  const q = useQuery({ queryKey: ["admin-policy"], queryFn: () => getAdminPolicy() });
+  const q = useQuery({ queryKey: ["admin-policy"], queryFn: () => getPolicy() });
   if (!q.data) return <div className="card muted">Loading…</div>;
   const p = q.data; const cur = p.max_job_age_days; const age = p.by_age ?? {};
   const older = (d: number) => (d ? age[`older_${d}`] ?? 0 : 0);
   const pick = async (d: number) => {
-    await putAdminPolicy({ countries: p.countries, keep_remote: p.keep_remote, keep_domains: p.saved_domains ?? p.keep_domains, max_job_age_days: d, delete_expired_after_days: p.delete_expired_after_days });
+    await savePolicy({ countries: p.countries, keep_remote: p.keep_remote, keep_domains: p.saved_domains ?? p.keep_domains, max_job_age_days: d, delete_expired_after_days: p.delete_expired_after_days });
     await qc.invalidateQueries({ queryKey: ["admin-policy"] });
     notify(d ? `Saved. From now on only postings from the last ${d} days are collected, from career pages and job boards.` : "Saved. Postings of any date are collected.", "ok");
   };
   const purge = async () => {
     if (!window.confirm(`Delete ${num(older(cur))} stored jobs older than ${cur} days? Jobs saved in someone's pipeline stay. This cannot be undone.`)) return;
-    const r = await postAdminMaintenancePurge({}); await qc.invalidateQueries({ queryKey: ["admin-policy"] });
+    const r = await purgeOldJobs({}); await qc.invalidateQueries({ queryKey: ["admin-policy"] });
     notify(`Removed ${num(r.too_old_deleted ?? 0)} old jobs.`, "ok");
   };
   return (<div className="card stack"><div className="row"><h2 style={{ margin: 0 }}>How recent</h2><span className="small muted right">{num(age.open ?? 0)} open jobs stored</span></div>

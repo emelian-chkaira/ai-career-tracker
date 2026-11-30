@@ -2,7 +2,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/AuthContext";
 import { label, ago, posted } from "@/shared/lib/format";
-import { useJob, useSetStage, getMailEvents } from "./api";
+import { useJob, useSetStage, getJobEmails } from "./api";
 import { Tabs } from "@/shared/ui/kit";
 import { Logo, sponsorChip } from "./JobCard";
 import { Description } from "./JobDrawer";
@@ -15,7 +15,7 @@ import { FollowButton } from "@/features/companies/FollowButton";
 const STAGES = ["shortlisted", "applied", "screening", "assessment", "team_match", "interview", "final_round", "offer", "accepted", "rejected", "withdrawn", "skipped"];
 
 function Emails({ jobId }: { jobId: number }) {
-  const q = useQuery({ queryKey: ["job-mail", jobId], queryFn: () => getMailEvents(jobId) });
+  const q = useQuery({ queryKey: ["job-mail", jobId], queryFn: () => getJobEmails(jobId) });
   if (q.isLoading) return <div className="skel" style={{ height: 80 }} />;
   const items = q.data?.items ?? [];
   if (!items.length) return <div className="card empty small">No e-mails linked to this job yet. Connect Gmail in <Link to="/inbox">Inbox</Link> and sync; replies from this company show up here.</div>;

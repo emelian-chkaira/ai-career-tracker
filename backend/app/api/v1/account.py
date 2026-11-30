@@ -6,6 +6,7 @@ from app.core.deps import current_user
 from app.models import User
 from app.usecases import account as uc
 from app.schemas.account import DeleteIn
+from app.schemas.responses import DeviceSession, doc
 
 router = APIRouter(prefix="/me", tags=["account"])
 
@@ -22,7 +23,7 @@ def delete_account(body: DeleteIn, response: Response, db: Session = Depends(get
     response.delete_cookie("refresh_token", path="/api/v1/auth")
 
 
-@router.get("/sessions", summary="Signed-in devices (active refresh tokens)")
+@router.get("/sessions", summary="Signed-in devices (active refresh tokens)", responses=doc(list[DeviceSession]))
 def sessions(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.sessions(db=db, user=user)
 

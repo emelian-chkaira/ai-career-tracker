@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { postCvGaps, type Result, type GapProposal as Proposal } from "./api";
+import { findGaps, type GapsResult as Result, type GapProposal as Proposal } from "./api";
 
 type Block = { title?: string; bullets?: string[]; [k: string]: any };
 type Cv = { summary?: string; skills?: string[]; experience?: Block[]; [k: string]: any };
@@ -12,7 +12,7 @@ export function GapsPanel({ cv, jobId, edit }: { cv: Cv; jobId: string; edit(p: 
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const find = async () => {
     setBusy(true); setErr("");
-    try { const r = await postCvGaps({ cv, target, job_id: useJob && jobId ? +jobId : null }); setRes(r); setText(Object.fromEntries(r.proposals.map((p) => [p.id, p.text]))); setDone({}); }
+    try { const r = await findGaps({ cv, target, job_id: useJob && jobId ? +jobId : null }); setRes(r); setText(Object.fromEntries(r.proposals.map((p) => [p.id, p.text]))); setDone({}); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   /** Applies the accepted proposals to a working copy and sends ONE patch, so several accepts never overwrite each other. */

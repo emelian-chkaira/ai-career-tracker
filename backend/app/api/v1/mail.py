@@ -8,6 +8,7 @@ from app.core.config import settings
 from fastapi.responses import RedirectResponse
 from app.usecases import mail as uc
 from app.schemas.mail import AiIn, Bulk, EventPatch, SyncIn
+from app.schemas.responses import MailAccountOut, doc
 
 router = APIRouter(prefix="/mail", tags=["mail"])
 ai = APIRouter(prefix="/ai", tags=["ai"])
@@ -33,7 +34,7 @@ def test_ai(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return uc.test_ai(user=user, db=db)
 
 
-@router.get("/accounts")
+@router.get("/accounts", responses=doc(list[MailAccountOut]))
 def accounts(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return uc.accounts(user=user, db=db)
 

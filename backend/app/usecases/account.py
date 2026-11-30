@@ -1,13 +1,12 @@
 """What the /account endpoints do. No web framework here: routes call these."""
 import datetime as dt
-from sqlalchemy import select, update
 from sqlalchemy.orm import Session
-from app.models import User, RefreshToken
-from sqlalchemy import delete
+from app.models import User
 from app.models import UserJob, JobEvent, JobTask, SavedSearch, MailEvent, MailAccount, JobChatMessage, JobScore, Notification, UserAiSettings
 from app.services import fit_service as fs
 from app.core.errors import AppError
 from app.schemas.account import DeleteIn
+from app.repositories import users as repo
 
 
 iso = lambda v: v.isoformat() if isinstance(v, (dt.datetime, dt.date)) else v
@@ -17,19 +16,20 @@ row = lambda r, cols: {c: iso(getattr(r, c)) for c in cols}
 
 
 def sessions(db: Session, user: User):
-    now = dt.datetime.now(dt.timezone.utc); fam: dict = {}
-    for t in db.scalars(select(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked.is_(False), RefreshToken.expires_at > now).order_by(RefreshToken.created_at)):
+    """Signed-in devices: one entry per refresh-token family."""
+    fam: dict = {}
+    for t in repo.active_tokens(db, user.id):
         f = fam.setdefault(str(t.family), {"id": str(t.family), "started": t.created_at, "last_active": t.created_at, "expires_at": t.expires_at})
         f["last_active"] = max(f["last_active"], t.created_at); f["expires_at"] = max(f["expires_at"], t.expires_at)
     return sorted(fam.values(), key=lambda f: f["last_active"], reverse=True)
 
 
 def end_session(family: str, db: Session, user: User):
-    db.execute(update(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.family == family).values(revoked=True)); db.commit()
+    repo.revoke_tokens(db, user.id, family); db.commit()
 
 
 def export(db: Session, user: User) -> dict:
-    q = lambda m: db.scalars(select(m).where(m.user_id == user.id)).all()
+    q = lambda m: repo.owned_rows(db, m, user.id)
     ai = db.get(UserAiSettings, user.id)
     data = {
         "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -51,8 +51,8 @@ def export(db: Session, user: User) -> dict:
 
 def delete_account(body: DeleteIn, db: Session, user: User):
     if body.confirm_email.strip().lower() != user.email.lower(): raise AppError(400, "type your e-mail address exactly to confirm")
-    db.execute(delete(User).where(User.id == user.id)); db.commit()            # every user-owned table cascades
+    repo.delete_user(db, user.id); db.commit()
 
 
 def end_all(db: Session, user: User):
-    db.execute(update(RefreshToken).where(RefreshToken.user_id == user.id).values(revoked=True)); db.commit()
+    repo.revoke_tokens(db, user.id); db.commit()

@@ -1,24 +1,30 @@
 """What the /track endpoints do. No web framework here: routes call these."""
 import datetime as dt
-from sqlalchemy import select, func
 from sqlalchemy.orm import Session
-from app.models import Job, JobEvent, JobTask, User, UserJob
+from app.models import JobEvent, JobTask, User, UserJob
 from app.services import tracking_service as ts
 from app.core.errors import AppError
 from app.schemas.track import EventIn, TaskIn, TaskPatch, TrackIn
+from app.repositories import pipeline as pipeline_repo, tracking as repo
 
 
 def _uj(db, user, job_id) -> UserJob:
-    uj = db.get(UserJob, (user.id, job_id))
+    uj = pipeline_repo.get(db, user.id, job_id)
     if not uj: raise AppError(404, "this job is not in your pipeline yet")
     return uj
+
+
+def _task(db: Session, user: User, tid: int) -> JobTask:
+    t = repo.owned_task(db, user.id, tid)
+    if not t: raise AppError(404, "task not found")
+    return t
 
 
 def _task_out(t: JobTask) -> dict: return {"id": t.id, "job_id": t.job_id, "title": t.title, "due_at": t.due_at, "done": t.done_at is not None, "done_at": t.done_at}
 
 
 def get_track(job_id: int, db: Session, user: User):
-    uj = db.get(UserJob, (user.id, job_id))
+    uj = pipeline_repo.get(db, user.id, job_id)
     return {"track": ts.view(uj) if uj else None, "events": ts.timeline(db, user.id, job_id)}
 
 
@@ -52,19 +58,17 @@ def my_follow_ups(days: int = 14, *, db: Session, user: User):
 
 
 def list_tasks(job_id: int, db: Session, user: User):
-    rows = db.scalars(select(JobTask).where(JobTask.user_id == user.id, JobTask.job_id == job_id).order_by(JobTask.done_at.is_not(None), JobTask.due_at.is_(None), JobTask.due_at, JobTask.id))
-    return [_task_out(t) for t in rows]
+    return [_task_out(t) for t in repo.job_tasks(db, user.id, job_id)]
 
 
 def add_task(job_id: int, body: TaskIn, db: Session, user: User):
     _uj(db, user, job_id)
-    if db.scalar(select(func.count()).select_from(JobTask).where(JobTask.user_id == user.id, JobTask.job_id == job_id)) >= 50: raise AppError(400, "too many tasks on this job")
+    if repo.job_task_count(db, user.id, job_id) >= 50: raise AppError(400, "too many tasks on this job")
     t = JobTask(user_id=user.id, job_id=job_id, title=body.title.strip(), due_at=body.due_at); db.add(t); db.commit(); return _task_out(t)
 
 
 def patch_task(tid: int, body: TaskPatch, db: Session, user: User):
-    t = db.get(JobTask, tid)
-    if not t or t.user_id != user.id: raise AppError(404, "task not found")
+    t = _task(db, user, tid)
     d = body.model_dump(exclude_unset=True)
     if "title" in d and d["title"]: t.title = d["title"].strip()
     if "due_at" in d: t.due_at = d["due_at"]
@@ -73,11 +77,8 @@ def patch_task(tid: int, body: TaskPatch, db: Session, user: User):
 
 
 def delete_task(tid: int, db: Session, user: User):
-    t = db.get(JobTask, tid)
-    if not t or t.user_id != user.id: raise AppError(404, "task not found")
-    db.delete(t); db.commit()
+    db.delete(_task(db, user, tid)); db.commit()
 
 
 def all_tasks(db: Session, user: User):
-    rows = db.execute(select(JobTask, Job).join(Job, Job.id == JobTask.job_id).where(JobTask.user_id == user.id, JobTask.done_at.is_(None)).order_by(JobTask.due_at.is_(None), JobTask.due_at).limit(100)).all()
-    return [_task_out(t) | {"job_title": j.title, "company": j.company.name} for t, j in rows]
+    return [_task_out(t) | {"job_title": j.title, "company": j.company.name} for t, j in repo.open_tasks(db, user.id)]

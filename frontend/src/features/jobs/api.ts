@@ -53,7 +53,7 @@ export type Country = { code: string; name: string; collected: boolean; jobs: nu
 export type CrawlResult = { added: string[]; discovering: string[]; requested: string[] };
 export interface MailEv { id: number; subject: string | null; sender: string | null; category: string; summary: string | null; received_at: string | null; status: string }
 
-export const getJobsCoverage = (query: Record<string, unknown>) => api.get<Coverage>("/jobs/coverage", query);
-export const postJobsCoverageCollect = (body: unknown) => api.post<CrawlResult>("/jobs/coverage/collect", body);
-export const getMailEvents = (jobId: number) => api.get<{ items: MailEv[] }>(`/mail/events?job_id=${jobId}`);
-export const getJobs = (query: Record<string, unknown>) => api.get<SearchResult>("/jobs", query);
+export const getCoverage = (query: Record<string, unknown>) => api.get<Coverage>("/jobs/coverage", query);
+export const collectCountries = (body: unknown) => api.post<CrawlResult>("/jobs/coverage/collect", body);
+export const getJobEmails = (jobId: number) => api.get<{ items: MailEv[] }>(`/mail/events?job_id=${jobId}`);
+export const getBestFitJobs = (query: Record<string, unknown>) => api.get<SearchResult>("/jobs", query);

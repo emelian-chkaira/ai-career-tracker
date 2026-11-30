@@ -1,8 +1,8 @@
 import { useAuth } from "@/features/auth/AuthContext";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getAiProviders, getAiSettings, postAiTest, putAiSettings, type AiSettings, type AiStyle } from "./api";
-export type { AiSettings, AiStyle, Provider } from "./api";
+import { getAiProviders, getAiSettings, testAi, saveAiSettings, type AiSettings, type AiStyle } from "./api";
+export type { AiSettings } from "./api";
 
 const TASK_HELP: Record<string, string> = { scoring: "Job fit scores", tailoring: "CV and cover letter", inbox: "Reading your e-mail", assistant: "The per-job assistant" };
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -23,9 +23,9 @@ export function AiPanel({ onSaved }: { onSaved: () => void }) {
   const save = async (test = false) => {
     setBusy(true); setMsg("");
     try {
-      await putAiSettings({ provider: f.provider, model: f.model || null, base_url: f.base_url || null, ...(f.api_key ? { api_key: f.api_key } : {}), task_models: tm, style: { ...style, avoid: avoid.split(",").map((x) => x.trim()).filter(Boolean) } });
+      await saveAiSettings({ provider: f.provider, model: f.model || null, base_url: f.base_url || null, ...(f.api_key ? { api_key: f.api_key } : {}), task_models: tm, style: { ...style, avoid: avoid.split(",").map((x) => x.trim()).filter(Boolean) } });
       await qc.invalidateQueries({ queryKey: ["ai-settings"] });
-      if (test) { const r = await postAiTest(); setMsg("✓ " + r.detail); } else { setMsg("Saved."); onSaved(); }
+      if (test) { const r = await testAi(); setMsg("✓ " + r.detail); } else { setMsg("Saved."); onSaved(); }
     } catch (e) { setMsg("✗ " + errText(e)); } finally { setBusy(false); }
   };
   const groups: [string, string[]][] = [["Free and private (runs on your computer)", ["ollama"]], ["Chinese models (free tiers or very cheap)", ["zhipu", "qwen", "deepseek", "moonshot"]], ["Free tiers and many models", ["groq", "openrouter"]], ["Bring your own paid key", ["anthropic", "openai", "xai"]], ["Your own endpoint", ["custom"]]];

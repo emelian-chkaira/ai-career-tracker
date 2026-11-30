@@ -5,7 +5,7 @@ import { ApiError } from "@/shared/api/client";
 import { useAuth } from "@/features/auth/AuthContext";
 import { isExternalAi, useAiSettings } from "@/features/ai/AiPanel";
 import { getConsent, setConsentStored, useStoredCv } from "@/features/fit/api";
-import { getRrConnection, getTailor, getTailorAuto, postTailor, postTailorCoverLetter, postTailorPdf, postTailorRebuild, putTailor, putTailorAuto, type Auto } from "./api";
+import { getRrConnection, getTailored, getAutoTailor, tailorForJob, writeJobCoverLetter, buildTailoredPdf, rebuildTailored, saveTailored, saveAutoTailor, type Auto } from "./api";
 
 
 const download = (name: string, data: BlobPart, type: string) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); };
@@ -13,20 +13,20 @@ const download = (name: string, data: BlobPart, type: string) => { const a = doc
 /** A CV rewritten for this one job by the user's AI model. Reworded only: invented numbers and skills are rejected and listed. */
 export function TailorPanel({ jobId, title }: { jobId: number; title: string }) {
   const { user } = useAuth(); const qc = useQueryClient(); const cv = useStoredCv(!!user); const ai = useAiSettings();
-  const saved = useQuery({ queryKey: ["tailor", jobId], enabled: !!user, retry: false, queryFn: async () => { try { return await getTailor(jobId); } catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; } } });
-  const auto = useQuery({ queryKey: ["tailor-auto"], enabled: !!user, retry: false, queryFn: () => getTailorAuto() });
+  const saved = useQuery({ queryKey: ["tailor", jobId], enabled: !!user, retry: false, queryFn: async () => { try { return await getTailored(jobId); } catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; } } });
+  const auto = useQuery({ queryKey: ["tailor-auto"], enabled: !!user, retry: false, queryFn: () => getAutoTailor() });
   const rr = useQuery({ queryKey: ["rr-conn"], enabled: !!user, retry: false, queryFn: () => getRrConnection() });
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [consent, setConsent] = useState(getConsent()); const [pubOk, setPubOk] = useState(false); const [letter, setLetter] = useState<string | null>(null);
   if (!user) return null;
   const t = saved.data; const external = isExternalAi(ai.data); const ready = !!cv.data && !!ai.data?.provider && (!external || consent);
   const call = async (key: string, fn: () => Promise<unknown>) => { setBusy(key); setErr(""); try { await fn(); await qc.invalidateQueries({ queryKey: ["tailor", jobId] }); } catch (e) { setErr(e instanceof ApiError ? e.message : (e as Error).message); } finally { setBusy(""); } };
-  const run = () => call("tailor", () => postTailor(jobId, { consent }));
-  const rebuild = () => call("rebuild", () => postTailorRebuild(jobId, { consent, push: true }));
-  const setAuto = (p: Partial<Auto>) => call("auto", async () => { const a = { ...auto.data!, ...p }; await putTailorAuto({ on: a.on, stages: a.stages, push_rr: a.push_rr, consent: a.consent }); await qc.invalidateQueries({ queryKey: ["tailor-auto"] }); });
-  const writeLetter = () => call("letter", async () => { await postTailorCoverLetter(jobId, { consent }); setLetter(null); });
-  const pdf = () => call("pdf", async () => { const r = await postTailorPdf(jobId, { mode: pubOk ? "auto" : "local", allow_public: pubOk }); const b = atob(r.pdf_b64); download(`cv-${jobId}.pdf`, Uint8Array.from(b, (c) => c.charCodeAt(0)), "application/pdf"); });
-  const saveLetter = () => call("saveletter", () => putTailor(jobId, { cover_letter: letter }));
-  const setTemplate = (template: string) => call("tpl", () => putTailor(jobId, { template }));
+  const run = () => call("tailor", () => tailorForJob(jobId, { consent }));
+  const rebuild = () => call("rebuild", () => rebuildTailored(jobId, { consent, push: true }));
+  const setAuto = (p: Partial<Auto>) => call("auto", async () => { const a = { ...auto.data!, ...p }; await saveAutoTailor({ on: a.on, stages: a.stages, push_rr: a.push_rr, consent: a.consent }); await qc.invalidateQueries({ queryKey: ["tailor-auto"] }); });
+  const writeLetter = () => call("letter", async () => { await writeJobCoverLetter(jobId, { consent }); setLetter(null); });
+  const pdf = () => call("pdf", async () => { const r = await buildTailoredPdf(jobId, { mode: pubOk ? "auto" : "local", allow_public: pubOk }); const b = atob(r.pdf_b64); download(`cv-${jobId}.pdf`, Uint8Array.from(b, (c) => c.charCodeAt(0)), "application/pdf"); });
+  const saveLetter = () => call("saveletter", () => saveTailored(jobId, { cover_letter: letter }));
+  const setTemplate = (template: string) => call("tpl", () => saveTailored(jobId, { template }));
   const autoBox = auto.data ? (<div className="stack" style={{ gap: 6 }}>
     <label className="small row" style={{ gap: 8 }}><input type="checkbox" checked={auto.data.on} disabled={!!busy || (external && !consent && !auto.data.on)} onChange={(e) => setAuto({ on: e.target.checked, consent: external ? consent : auto.data!.consent })} /><b>Tailor automatically when I follow a job</b></label>
     <div className="small muted">When a job reaches one of these stages, the worker tailors your CV and rebuilds it in Reactive Resume. Review it before you send it.</div>

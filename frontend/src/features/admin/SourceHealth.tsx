@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { getAdminSourceHealth } from "./api";
+import { getSourceHealth } from "./api";
 
 
 /** Which sources are healthy: coverage per ATS, companies that keep failing, and ones nobody has scanned for two weeks. */
 export function SourceHealth({ bare = false }: { bare?: boolean }) {
-  const q = useQuery({ queryKey: ["source-health"], queryFn: () => getAdminSourceHealth(), staleTime: 60_000 }); const h = q.data;
+  const q = useQuery({ queryKey: ["source-health"], queryFn: () => getSourceHealth(), staleTime: 60_000 }); const h = q.data;
   if (!h) return null;
   return (<div className={bare ? "stack" : "card stack"}>{!bare && <h2 style={{ margin: 0 }}>Source health</h2>}
     <div className="row small" style={{ gap: 18 }}><span><b>{h.totals.companies}</b> companies</span><span className={h.totals.failing ? "err" : ""}><b>{h.totals.failing}</b> failing (3+ misses)</span><span><b>{h.totals.stale}</b> not scanned for 14 days</span><span><b>{h.totals.never_scanned}</b> never scanned</span></div>

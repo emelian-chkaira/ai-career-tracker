@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useInfiniteQuery, keepPreviousData } from "@tanstack/react-query";
-import { getAdminPage, getText } from "./api";
+import { getAdminPage, downloadText } from "./api";
 import { useSentinel } from "@/shared/lib/useSentinel";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -64,7 +64,7 @@ export function useDebounced<T>(v: T, ms = 300): T {
 
 /** Download a file from an authenticated endpoint (a plain link can't send the login header). */
 export async function download(path: string, filename: string, token?: string) {
-  const text = await getText(path);
+  const text = await downloadText(path);
   const url = URL.createObjectURL(new Blob([typeof text === "string" ? text : JSON.stringify(text)], { type: "text/csv" }));
   const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url); void token;
 }

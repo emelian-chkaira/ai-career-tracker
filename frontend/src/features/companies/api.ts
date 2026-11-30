@@ -7,6 +7,6 @@ export interface WatchlistPageF { company_id: number; name: string; alert_freque
 
 export const getCompanies = (query: Record<string, unknown>) => api.get<{ items: Company[]; total: number; limit: number; page: number }>("/companies", query);
 export const getFollowing = () => api.get<F[]>("/me/following");
-export const deleteFollowing = (companyId: number) => api.del(`/me/following/${companyId}`);
-export const postFollowing = (companyId: number, body: unknown) => api.post(`/me/following/${companyId}`, body);
-export const getFollowing2 = () => api.get<WatchlistPageF[]>("/me/following");
+export const unfollowCompany = (companyId: number) => api.del(`/me/following/${companyId}`);
+export const followCompany = (companyId: number, body: unknown) => api.post(`/me/following/${companyId}`, body);
+export const getWatchlist = () => api.get<WatchlistPageF[]>("/me/following");

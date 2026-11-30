@@ -20,4 +20,4 @@ export function useReadNotifications() {
   return { one: useMutation({ mutationFn: (id: number) => api.post(`/me/notifications/${id}/read`), onSuccess: done }), all: useMutation({ mutationFn: () => api.post("/me/notifications/read-all"), onSuccess: done }) };
 }
 
-export const getSearchePreview = (id: number) => api.get<SearchResult>(`/me/searches/${id}/preview`);
+export const previewSearch = (id: number) => api.get<SearchResult>(`/me/searches/${id}/preview`);

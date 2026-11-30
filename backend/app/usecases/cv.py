@@ -1,17 +1,16 @@
 """What the /cv endpoints do. No web framework here: routes call these."""
 import base64
-from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import select
+from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.cvtools import cv as cvmod, latexcv, gaps
-from app.models import Job
 from app.core.errors import AppError
 from app.schemas.cv import AiReq, CvReq, GapsReq, LetterPdfReq, PdfReq
 from app.schemas.cv import PreviewReq
+from app.repositories import jobs as job_repo
 
 
 def _job(db: Session, jid: int) -> dict:
-    j = db.scalar(select(Job).where(Job.id == jid).options(selectinload(Job.company)))
+    j = job_repo.with_company(db, jid)
     if not j: raise AppError(404, "job not found")
     if len(j.description or "") < 200:
         from app.crawler import discovery

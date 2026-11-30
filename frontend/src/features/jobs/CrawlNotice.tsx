@@ -3,8 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/features/auth/AuthContext";
 import { flag } from "@/shared/lib/geo";
-import { getJobsCoverage, postJobsCoverageCollect, type Country, type CrawlResult } from "./api";
-export type { Coverage, CrawlResult } from "./api";
+import { getCoverage, collectCountries, type Country, type CrawlResult } from "./api";
 
 
 const names = (cs: Country[]) => cs.map((c) => `${flag(c.code)} ${c.name}`).join(", ");
@@ -22,7 +21,7 @@ export function CrawlNotice({ country, region }: { country?: string[]; region?: 
   const { user } = useAuth(); const qc = useQueryClient();
   const key = ["coverage", country ?? [], region ?? [], user?.id ?? "anon"];
   const q = useQuery({ queryKey: key, enabled: !!user || !!country?.length || !!region?.length, staleTime: 10_000,
-    queryFn: () => getJobsCoverage({ country, region } as Record<string, unknown>), refetchInterval: (s) => (s.state.data?.active ? 20_000 : 120_000) });
+    queryFn: () => getCoverage({ country, region } as Record<string, unknown>), refetchInterval: (s) => (s.state.data?.active ? 20_000 : 120_000) });
   const cov = q.data; const active = !!cov?.active;
   useEffect(() => {                                                       // while the crawler is filling these countries, pull new jobs in by itself
     if (!active) return;
@@ -31,7 +30,7 @@ export function CrawlNotice({ country, region }: { country?: string[]; region?: 
   if (!cov) return null;
   const finding = cov.countries.filter((c) => c.phase === "finding_employers"), reading = cov.countries.filter((c) => c.phase === "reading"), off = cov.countries.filter((c) => c.phase === "off");
   const w = cov.worker.state; const busy = finding.length + reading.length > 0;
-  const collect = async () => { try { const r = await postJobsCoverageCollect({ country: off.map((c) => c.code) }); announceCrawl(r, (c) => cov.countries.find((x) => x.code === c)?.name ?? c); qc.invalidateQueries({ queryKey: ["coverage"] }); } catch (e) { toast.error((e as Error).message); } };
+  const collect = async () => { try { const r = await collectCountries({ country: off.map((c) => c.code) }); announceCrawl(r, (c) => cov.countries.find((x) => x.code === c)?.name ?? c); qc.invalidateQueries({ queryKey: ["coverage"] }); } catch (e) { toast.error((e as Error).message); } };
   if (!busy && !off.length) return null;
   return (<div className={`crawlnote ${busy && (w === "running" || w === "idle") ? "live" : busy ? "wait" : "off"}`} role="status">
     {busy && (w === "running" || w === "idle") && <><span className="cdot" aria-hidden /><div>

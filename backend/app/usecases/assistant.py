@@ -1,15 +1,15 @@
 """What the /assistant endpoints do. No web framework here: routes call these."""
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 from app.models import Job, User
 from app.services import assistant_service as sv, llm_service as llm
 from app.services.ai_cfg import require, http_error
 from app.core.errors import AppError
 from app.schemas.assistant import AskIn
+from app.repositories import jobs as job_repo
 
 
 def _job(db: Session, jid: int) -> Job:
-    j = db.scalar(select(Job).where(Job.id == jid).options(selectinload(Job.company)))
+    j = job_repo.with_company(db, jid)
     if not j: raise AppError(404, "job not found")
     return j
 

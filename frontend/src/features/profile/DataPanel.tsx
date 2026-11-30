@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/features/auth/AuthContext";
 import { Section } from "./Section";
-import { deleteSession, getExport, getSessions, postAccountDelete } from "./api";
+import { endSession, exportMyData, getSessions, deleteAccount } from "./api";
 
 
 /** Your data: download everything, see signed-in devices, delete the account. */
@@ -11,11 +11,11 @@ export function DataPanel() {
   const { user, logout } = useAuth(); const qc = useQueryClient(); const [confirm, setConfirm] = useState(""); const [busy, setBusy] = useState(false); const [all, setAll] = useState(false);
   const sess = useQuery({ queryKey: ["sessions"], queryFn: () => getSessions() });
   const exportData = async () => {
-    const d = await getExport(); const a = document.createElement("a");
+    const d = await exportMyData(); const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" })); a.download = "career-tracker-export.json"; a.click(); toast.success("Export downloaded");
   };
-  const end = async (id?: string) => { await deleteSession(id); if (!id) { logout(); return; } qc.invalidateQueries({ queryKey: ["sessions"] }); toast.success("Session ended"); };
-  const del = async () => { setBusy(true); try { await postAccountDelete({ confirm_email: confirm }); toast.success("Account deleted"); logout(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
+  const end = async (id?: string) => { await endSession(id); if (!id) { logout(); return; } qc.invalidateQueries({ queryKey: ["sessions"] }); toast.success("Session ended"); };
+  const del = async () => { setBusy(true); try { await deleteAccount({ confirm_email: confirm }); toast.success("Account deleted"); logout(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
   return (<>
     <Section title="Your data" hint="Profile, CV, pipeline, timeline, tasks, searches, AI scores, assistant chats and e-mail events. Never passwords, tokens or API keys.">
       <div><button className="btn ghost" onClick={exportData}>Download my data (JSON)</button></div></Section>

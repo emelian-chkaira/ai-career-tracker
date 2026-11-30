@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { postTailorField } from "./api";
+import { rewriteField } from "./api";
 
 /** Renders the small markup the PDF understands: **bold** and [label](url). */
 export function Rich({ text }: { text: string }) {
@@ -13,7 +13,7 @@ export function RichField({ label, value, onChange, rows = 4, kind = "bullet", h
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [sugg, setSugg] = useState("");
   const wrap = (a: string, b: string, ph: string) => { const t = ref.current; if (!t) return; const s = t.selectionStart, e = t.selectionEnd; const sel = value.slice(s, e) || ph; onChange(value.slice(0, s) + a + sel + b + value.slice(e)); };
   const link = () => { const u = window.prompt("Link address (https://…)"); if (u) wrap("[", `](${u.trim()})`, "link text"); };
-  const run = async () => { setBusy(true); setErr(""); try { setSugg((await postTailorField({ text: value, instruction: instr, kind, consent })).text); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const run = async () => { setBusy(true); setErr(""); try { setSugg((await rewriteField({ text: value, instruction: instr, kind, consent })).text); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
   return (<div className="field rich"><div className="row" style={{ gap: 6 }}><label>{label}</label>
     <span className="rtools"><button type="button" className="kicon" onClick={() => wrap("**", "**", "bold text")} aria-label="Bold"><b>B</b></button><button type="button" className="kicon" onClick={link} aria-label="Insert link">🔗</button>
       <button type="button" className={"kicon" + (ai ? " on" : "")} onClick={() => setAi(!ai)} aria-label="AI assist" title={aiReady ? "Improve this with AI" : "Choose an AI model in Profile & AI first"} disabled={!aiReady}>✨</button></span></div>

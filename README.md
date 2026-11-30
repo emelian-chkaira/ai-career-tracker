@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/📬_AI_reads_your_mail-dc2626?style=flat-square" alt="AI inbox">
   <img src="https://img.shields.io/badge/🌍_59_countries-0891b2?style=flat-square" alt="59 countries">
   <img src="https://img.shields.io/badge/🤖_bring_your_own_LLM-7c3aed?style=flat-square" alt="Bring your own LLM">
-  <img src="https://img.shields.io/badge/✅_246_backend_+_30_frontend_tests-15803d?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/✅_273_backend_+_42_frontend_tests-15803d?style=flat-square" alt="Tests">
 </p>
 
 <p align="center">
@@ -50,6 +50,8 @@
 <p align="center"><img src="docs/media/demo.gif" width="860" alt="45-second tour of AI Career Tracker"><br><sub>▶ 45-second tour · <a href="docs/media/demo.mp4">watch in full quality (MP4)</a></sub></p>
 
 ---
+
+<p align="center"><a href="#-what-we-achieved">Highlights</a> · <a href="#%EF%B8%8F-architecture">Architecture</a> · <a href="#%EF%B8%8F-project-layout">Layout</a> · <a href="#-technology">Technology</a> · <a href="#-deployment-and-cicd">Deployment</a> · <a href="#-run-it">Run it</a></p>
 
 ## 🏆 What we achieved
 
@@ -98,7 +100,7 @@
 
 ## 🎯 Jobs customized to your spec and your CV
 
-You tell it what you want once: **field, countries or regions, cities, job titles, level, work mode, language, visa needs**, and upload your **CV**. From then on every job, from an employer's career page or from a job board, is filtered and ranked for you (flow ② in [How it works](#️-architecture)).
+You tell it what you want once: **field, countries or regions, cities, job titles, level, work mode, language, visa needs**, and upload your **CV**. From then on every job, from an employer's career page or from a job board, is filtered and ranked for you (see [Architecture](#️-architecture)).
 
 - **Employer-direct first, boards on top.** Career pages are crawled continuously. LinkedIn, Indeed, Glassdoor and Bayt are searched with *your* job titles in *your* countries (via [JobSpy](https://github.com/speedyapply/JobSpy), opt-in), and the Crawler page shows the exact keywords before it runs.
 - **Your countries drive the crawler.** Pick the UAE or Germany in your profile and the crawler starts finding employers there; the job list tells you while it fills.
@@ -116,25 +118,171 @@ You tell it what you want once: **field, countries or regions, cities, job title
 
 ## 📬 AI that reads your mail and moves your pipeline
 
-Interview invites, assessments, offers, rejections and recruiter messages are recognised in English, Dutch and German. Only the extracted facts are stored, never the e-mail text, and the Gmail token is encrypted (flow ④ in [How it works](#️-architecture)).
+Interview invites, assessments, offers, rejections and recruiter messages are recognised in English, Dutch and German. Only the extracted facts are stored, never the e-mail text, and the Gmail token is encrypted (see [Security and privacy](#security-and-privacy)).
 
 ## 🏗️ Architecture
 
-**Code layout:** the layers of the backend and the web app, and where a change belongs, are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Tests keep those rules from eroding.
+Two processes share one PostgreSQL database. The **API** answers the web and mobile apps; one or more **workers** do the slow work (crawling, embeddings, alerts, e-mail). They talk only through the database, so there is no message broker to run.
 
-**System design:** every part of the system and how they talk.
+```mermaid
+flowchart LR
+    subgraph Clients
+        W["Web app<br/>React + TypeScript"]
+        M["Mobile app<br/>Flutter"]
+    end
+    subgraph Server
+        A["API<br/>FastAPI"]
+        K["Worker(s)<br/>crawler · scheduler"]
+    end
+    DB[("PostgreSQL<br/>pgvector · full text · pg_trgm<br/>task queue")]
+    LLM["Your AI model<br/>Ollama or an API key"]
+    G["Gmail API<br/>read-only"]
+    S["Employers' career pages<br/>job systems · job boards (opt-in)"]
+
+    W -- "/api/v1" --> A
+    M -- "/api/v1" --> A
+    A <--> DB
+    K <--> DB
+    K --> S
+    A --> LLM
+    K --> LLM
+    A --> G
+```
+
+### Backend layers
+
+A request travels downwards and nothing calls upwards.
+
+```mermaid
+flowchart TD
+    R["api/v1 · routes<br/>HTTP only: parameters, sign-in, rate limit, cookies, downloads"]
+    SC["schemas<br/>request bodies and documented responses"]
+    U["usecases<br/>what one endpoint does: rules, order of steps, commit"]
+    SV["services<br/>domain logic shared with the worker"]
+    RP["repositories<br/>database queries, never commit"]
+    MD["models<br/>SQLAlchemy tables"]
+    R --> U
+    R -.-> SC
+    U --> SV
+    U --> RP
+    U -.-> SC
+    SV --> MD
+    RP --> MD
+```
+
+| Folder in `backend/app` | Holds | Must not |
+|---|---|---|
+| `api/v1/` | one router per domain | query the database, declare request models |
+| `schemas/` | Pydantic request and response shapes | know about the web framework |
+| `usecases/` | one module per router, one function per endpoint | import FastAPI, write queries |
+| `services/` | search, ingest, scoring, mail, auth, scheduling, AI clients | import FastAPI |
+| `repositories/` | queries, one module per area | commit |
+| `models/` | tables | hold business rules |
+| `core/` | settings, database, security, errors, rate limit, logging | depend on a feature |
+| `crawler/`, `cvtools/`, `workers/` | self-contained subsystems | be imported by routes without a use case or service between |
+
+These rules are tests (`backend/tests/test_architecture.py`), so a shortcut fails the build. `services/` still query the database directly: they are the engines (search, ingest, maintenance), and their queries are part of what they do.
+
+### What happens in one request
+
+```mermaid
+sequenceDiagram
+    participant C as Web / mobile
+    participant T as Trace and guard
+    participant R as Route
+    participant U as Use case
+    participant P as Repository / service
+    participant D as PostgreSQL
+    C->>T: PUT /api/v1/me/jobs/42 {stage: "applied"}
+    T->>T: request id, rate limit
+    T->>R: sign-in checked, body validated
+    R->>U: set_stage(...)
+    U->>P: read the job and the user's entry
+    P->>D: query
+    U->>P: record the stage change in the timeline
+    U->>D: commit
+    U-->>C: 200 JSON + X-Request-ID
+```
+
+- **Errors:** below the routes, refusing a request means `raise AppError(status, message)`; one handler turns it into `{"detail": message}`. Anything unexpected is logged with its traceback and answered with a plain 500 that carries the request id, never internal details.
+- **Logs:** each line carries the request id; passwords, tokens and keys written into a message are replaced with `***`.
+
+### Web app (`frontend/src`)
+
+```
+app/                     shell, navigation and routes; every page but the job list loads when first opened
+features/<name>/api.ts   the feature's server calls, response types and query hooks
+features/<name>/*.tsx    its screens and components
+shared/api               the one HTTP client (access token in memory, silent refresh)
+shared/ui, shared/lib    building blocks used by several features
+```
+
+Screens never call the server themselves (a test enforces it). Server state lives in TanStack Query; a page that fails shows a message while the rest of the app keeps working.
+
+### The life of a job posting
+
+```mermaid
+flowchart LR
+    D["Discover employers<br/>seed list · registers · your countries"] --> L["Locate the careers page<br/>or job system"]
+    L --> F["Read it<br/>job-system API · JSON-LD · HTML · browser"]
+    F --> N["Normalise<br/>place · field · language · level · salary"]
+    N --> X["Fold duplicates<br/>one role, every link"]
+    X --> E["Embed<br/>local model"]
+    E --> Q["Searchable and ranked for you"]
+    Q --> AL["Alerts · pipeline · expiry"]
+```
+
+| Part | How it works |
+|---|---|
+| **Task queue** | A `tasks` table. A worker takes the oldest task that may run while holding a database lock for claiming, so two workers never take the same one. Tasks that would get in each other's way wait. |
+| **Several workers** | Each writes a heartbeat. One idle worker holds the *lead* and alone runs the scheduler, so scans, alerts and e-mails do not happen twice. |
+| **Politeness** | robots.txt is honoured, requests to one host are spaced out, and a board that blocks a search is left to rest. |
+| **Hybrid search** | Weighted full-text with synonyms and typo tolerance, plus pgvector similarity, merged with reciprocal rank fusion. |
+| **AI fit score** | The model scores your CV against the posting with evidence; facts the server knows cap the score; results are cached by CV, posting and model. |
+
+### Data
+
+```mermaid
+erDiagram
+    COMPANIES ||--o{ JOBS : posts
+    JOBS ||--o{ JOB_SKILLS : lists
+    USERS ||--o{ USER_JOBS : tracks
+    JOBS ||--o{ USER_JOBS : "appears in"
+    USERS ||--o{ JOB_EVENTS : "timeline"
+    USERS ||--o{ SAVED_SEARCHES : saves
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ USER_DOCS : "CVs and letters"
+    USERS ||--o{ MAIL_ACCOUNTS : connects
+    MAIL_ACCOUNTS ||--o{ MAIL_EVENTS : yields
+    JOBS ||--o{ JOB_SCORES : "scored per user"
+```
+
+Schema changes are Alembic migrations in `backend/migrations/versions/`.
+
+### Security and privacy
+
+| Topic | Practice |
+|---|---|
+| **Passwords** | Argon2; the same work is done for an unknown e-mail, so timing does not reveal accounts |
+| **Sessions** | Short-lived access token; rotating refresh token in an httpOnly cookie, stored as a hash. Re-using an old one signs the whole device out |
+| **Secrets at rest** | AI keys, the Gmail token and your CV are encrypted |
+| **Mail** | Read-only Gmail access; extracted facts are stored, not the e-mail text |
+| **Outbound requests** | Addresses a user types are checked so the server cannot be pointed at private hosts (set this on public servers) |
+| **Abuse** | Rate limits per address, stricter ones on sign-in and CV tools; security headers on every response |
+| **Your data** | Export everything or delete the account from Settings |
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). API reference: `/api/docs` on a running server.
+
+<details>
+<summary><b>Illustrated diagrams</b></summary>
+<br>
 
 <p align="center"><img src="docs/media/system-design.png" width="100%" alt="AI Career Tracker system design: clients, Caddy, FastAPI, hybrid search, PostgreSQL, AI layer, task and notification queues, worker, outside world"></p>
-
-**How it works:** the life of one posting, how jobs are matched to your spec and CV, CV tailoring, and the AI inbox.
-
 <p align="center"><img src="docs/media/how-it-works.png" width="100%" alt="How AI Career Tracker works: life of a posting, matching to your spec and CV, CV Studio with fact guard, AI inbox"></p>
-
-**Under the hood:** the technical view. How hybrid search fuses three engines, the `SKIP LOCKED` task queue, the ingest pipeline, auth and encryption, AI scoring with hard caps, and the indexes behind it.
-
-<p align="center"><img src="docs/media/technical.png" width="100%" alt="Under the hood: hybrid search with reciprocal rank fusion, SKIP LOCKED task queue, ingest pipeline, auth and secrets, AI fit score weights and caps, indexes and API surface"></p>
+<p align="center"><img src="docs/media/technical.png" width="100%" alt="Under the hood: hybrid search, task queue, ingest pipeline, auth and secrets, AI fit score, indexes and API surface"></p>
 
 <sub>Vector versions: <a href="docs/media/system-design.svg">system-design.svg</a> · <a href="docs/media/how-it-works.svg">how-it-works.svg</a> · <a href="docs/media/technical.svg">technical.svg</a> · regenerate with <code>python3 docs/media/system_design.py</code>, <code>how_it_works.py</code> and <code>technical.py</code></sub>
+</details>
 
 <table>
 <tr>
@@ -142,6 +290,17 @@ Interview invites, assessments, offers, rejections and recruiter messages are re
 <td><b>The same pipeline, inside the app.</b><br><br>The Crawler page shows each step with what it does, when it runs and live numbers. It is <b>Running</b>, <b>Paused</b> by its schedule, or <b>Stopped</b>, with a heartbeat, and every task can be paused, resumed or stopped between steps.</td>
 </tr>
 </table>
+
+## 🗂️ Project layout
+
+```
+backend/        FastAPI app, worker, crawler, migrations, tests, starter data
+frontend/       React web app, unit and end-to-end tests
+deploy/         Caddy, Oracle Cloud and backup scripts
+docs/           architecture, deployment guides, screenshots and diagrams
+setup.sh        one command to install and run
+Makefile        everyday commands (make help)
+```
 
 ## 🧰 Technology
 
@@ -156,7 +315,7 @@ Interview invites, assessments, offers, rejections and recruiter messages are re
 | **Mail & auth** | Gmail API (read-only OAuth) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
-| **Quality** | pytest on real Postgres (246) · Vitest + Testing Library (30) · Playwright end-to-end (8) · scripted screenshots and video |
+| **Quality** | pytest on real Postgres (273) · Vitest + Testing Library (42) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
 | **Ops** | Docker Compose · Caddy (HTTPS) · Render · Neon Postgres · Oracle Cloud free tier · GitHub Actions CI |
 
 ## 🌍 Deployment and CI/CD
@@ -262,8 +421,8 @@ Crawler → **Job boards** shows each board's health and exactly which keywords 
 <summary><b>Tests, media and deployment</b></summary>
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 246 tests on a real Postgres
-cd frontend && npx vitest run && npx playwright test # 30 unit tests, then 8 end-to-end (app must be running)
+cd backend && .venv/bin/python -m pytest tests -q   # 273 tests on a real Postgres
+cd frontend && npx vitest run && npx playwright test # 42 unit tests, then 8 end-to-end (app must be running)
 cd frontend && npm run media                         # re-make screenshots and the demo video
 ```
 

@@ -24,12 +24,15 @@ Rules:
 - Request models are declared in `schemas/`, not in routers.
 - Repositories read and write rows and never commit. The use case owns the transaction.
 
-**Where repositories exist today:** pipeline, saved searches, notifications, mail and job reads (the `me`, `mail` and `jobs`
-use cases query only through them). The other use cases and the services still query the session directly. When you change one
-of those queries in a larger way, move it into a repository.
+**Repositories:** every use case queries through one. `services/` (search, ingest, maintenance and the other engines)
+still query the session directly; when you rework one of those queries, consider moving it.
 
-**Not done yet:** most endpoints still return plain dictionaries without a `response_model`, so the OpenAPI document does not
-describe their responses.
+**Responses:** the main ones are described in `schemas/responses.py` and attached with `responses=doc(...)`, which
+documents them without re-writing what is sent. `tests/test_response_contracts.py` checks real answers against them.
+Many smaller endpoints are not described yet.
+
+**Errors and logs:** `core/observability.py` gives every request an `X-Request-ID`, puts it on log lines, redacts secrets
+written into a message (tracebacks are not rewritten) and turns an unexpected error into a plain 500.
 
 ### Adding an endpoint
 
@@ -37,6 +40,7 @@ describe their responses.
 2. Queries in `repositories/<domain>.py`.
 3. The behaviour in `usecases/<domain>.py`.
 4. The route in `api/v1/<domain>.py`, and a test.
+5. If clients rely on the response shape, add a model to `schemas/responses.py` and a check to the contract test.
 
 ## Web (`frontend/src`)
 

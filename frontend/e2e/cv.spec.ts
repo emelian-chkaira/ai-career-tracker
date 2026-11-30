@@ -41,6 +41,7 @@ test("each account has its own CV: a second account on the same browser starts e
     await page.goto("/register"); await page.locator("#n").fill(who); await page.locator("#e").fill(`${who.toLowerCase()}+${Date.now()}@example.com`); await page.locator("#p").fill("correct-horse-1");
     await page.getByRole("checkbox").check(); await page.getByRole("button", { name: "Create account" }).click();
     await page.getByRole("button", { name: "Skip setup" }).click({ timeout: 15_000 });
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });           // closed = the skip is saved; leaving earlier reopens it
   };
   const signOut = async () => { await page.getByRole("button", { name: "Account menu" }).first().click(); await page.getByRole("menuitem", { name: "Sign out" }).click(); };
   await signUp("Alice");

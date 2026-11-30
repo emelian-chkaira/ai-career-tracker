@@ -39,3 +39,7 @@ def companies_starting(db: Session, prefix: str) -> list[str]:
 def titles_containing_word(db: Session, prefix: str) -> list[str]:
     return db.execute(text("SELECT title FROM jobs WHERE status='open' AND lower(title) LIKE :l2 GROUP BY title ORDER BY count(*) DESC LIMIT 6"),
                       {"l2": "%" + prefix + "%"}).scalars().all()
+
+
+def with_company(db: Session, job_id: int) -> Job | None:
+    return db.scalar(select(Job).where(Job.id == job_id).options(selectinload(Job.company)))

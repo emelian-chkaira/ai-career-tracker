@@ -6,7 +6,6 @@ const ago = (iso: string) => { const s = Math.max(0, Math.round((Date.now() - ne
 const eta = (m: number | null) => (m == null ? "–" : m < 60 ? `${m} min` : `${(m / 60).toFixed(1)} h`);
 
 /** Live view of the crawler worker: status, throughput chart, backlog progress and the latest scans. Refreshes every 5 s. */
-export type { WorkerInfo } from "./api";
 export function WorkerPanel({ bare = false }: { bare?: boolean }) {
   const q = useQuery({ queryKey: ["admin-worker"], refetchInterval: 5000, queryFn: () => getWorkerStatus() });
   const w = q.data;

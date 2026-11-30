@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ApiError } from "@/shared/api/client";
 import { isExternalAi, useAiSettings } from "@/features/ai/AiPanel";
 import { getConsent, setConsentStored } from "@/features/fit/api";
-import { postCvChat, postCvChatSuggest, type Change, type Suggestion, type Suggestions } from "./api";
+import { askCvChat, suggestCvChanges, type Change, type Suggestion, type Suggestions } from "./api";
 
 interface Turn { role: "user" | "assistant"; content: string; changes?: Change[]; cv?: Record<string, unknown> | null; letter?: string | null; undo?: Record<string, unknown> | string; copy?: string; state?: "applied" | "discarded" }
 type Target = "cv" | "cover";
@@ -22,7 +22,7 @@ export function ChatPanel({ target, docName, cv, letter, jobId, folders, applyCv
   const cvKey = JSON.stringify(cv).length;
   useEffect(() => {          // suggestions for the job you came from (deterministic: no AI call, so they appear at once)
     if (!jid) { setSugg(null); return; }
-    let stale = false; postCvChatSuggest(jid, { cv }).then((r) => { if (!stale) setSugg(r); }).catch(() => { if (!stale) setSugg(null); });
+    let stale = false; suggestCvChanges(jid, { cv }).then((r) => { if (!stale) setSugg(r); }).catch(() => { if (!stale) setSugg(null); });
     return () => { stale = true; };
   }, [jid, Math.floor(cvKey / 400)]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -30,7 +30,7 @@ export function ChatPanel({ target, docName, cv, letter, jobId, folders, applyCv
     if (!m.trim() || busy) return; setBusy(true); setErr(""); const history = turns.map((x) => ({ role: x.role, content: x.content }));
     setTurns((x) => [...x, { role: "user", content: m }]); setText("");
     try {
-      const r = await postCvChat({ message: m, target: t, cv, letter, job_id: jid, history, consent });
+      const r = await askCvChat({ message: m, target: t, cv, letter, job_id: jid, history, consent });
       setTurns((x) => [...x, { role: "assistant", content: r.reply, changes: r.changes, cv: r.cv, letter: r.letter }]);
     } catch (e) { setErr(e instanceof ApiError ? e.message : (e as Error).message); } finally { setBusy(false); }
   };

@@ -52,8 +52,8 @@ def test_repositories_never_commit():
         assert "commit" not in _db_calls(tree), f"{name}: the use case decides when to commit"
 
 
-def test_domains_with_a_repository_query_through_it():
-    for name, tree in _trees("usecases/me.py", "usecases/mail.py", "usecases/jobs.py"):
+def test_use_cases_query_only_through_repositories():
+    for name, tree in _trees("usecases"):
         built = [what for module, what in _imports(tree) if module.startswith("sqlalchemy") and what in QUERY_BUILDERS]
         assert not built, f"{name}: put {built} queries in app/repositories"
         assert not {"execute", "scalar", "scalars", "query"} & set(_db_calls(tree)), f"{name}: query through app/repositories"

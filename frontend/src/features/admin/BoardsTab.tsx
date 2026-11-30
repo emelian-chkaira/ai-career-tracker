@@ -6,7 +6,7 @@ import { useSectors } from "@/shared/api/meta";
 import { ActionButton, Fold, ago, num, useNotify } from "./ui";
 import { BoardIcon } from "@/shared/ui/BoardIcon";
 import { TaskCard } from "./RunningNow";
-import { getAdminBoards, getAdminTasks, postAdminBoardsPlan, postAdminTasks, type Health } from "./api";
+import { getBoards, getBoardTasks, planBoardSearch, startTask, type Health } from "./api";
 
 const time = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "");
 
@@ -25,20 +25,20 @@ function BoardCard({ h, on, toggle }: { h: Health; on: boolean; toggle(): void }
 /** EXPERIMENTAL job boards: health per board, exactly what the next search looks for (and why), a live preview, and the run as it happens. */
 export function BoardsTab() {
   const qc = useQueryClient(); const notify = useNotify(); const sec = useSectors().data;
-  const ov = useQuery({ queryKey: ["admin-boards"], refetchInterval: 20000, queryFn: () => getAdminBoards() });
-  const tasks = useQuery({ queryKey: ["admin-tasks"], refetchInterval: 3000, queryFn: () => getAdminTasks() });
+  const ov = useQuery({ queryKey: ["admin-boards"], refetchInterval: 20000, queryFn: () => getBoards() });
+  const tasks = useQuery({ queryKey: ["admin-tasks"], refetchInterval: 3000, queryFn: () => getBoardTasks() });
   const [terms, setTerms] = useState<string[] | null>(null); const [countries, setCountries] = useState<string[] | null>(null); const [sites, setSites] = useState<string[] | null>(null);
   const d = ov.data;
   useEffect(() => { if (d && terms === null) { setTerms(d.plan.terms.map((t) => t.term)); setCountries(d.plan.countries); setSites(d.plan.sites); } }, [d, terms]);
   const origin = useMemo(() => Object.fromEntries((d?.plan.terms ?? []).map((t) => [t.term, t.from])), [d]);
   const key = JSON.stringify([terms, countries, sites]);
   const preview = useQuery({ queryKey: ["board-plan", key], enabled: terms !== null, placeholderData: (x) => x,
-    queryFn: () => postAdminBoardsPlan({ terms, countries, sites }) });
+    queryFn: () => planBoardSearch({ terms, countries, sites }) });
   const run = tasks.data?.find((t) => t.kind === "board_search");
   const live = run && (run.status === "running" || run.status === "queued");
   if (!d) return <div className="card muted">Loading job boards…</div>;
   const p = preview.data ?? d.plan; const cname = (c: string) => sec?.countries.find((x) => x.code === c)?.name ?? c;
-  const start = async () => { const r = await postAdminTasks({ kind: "board_search", payload: { terms, countries, sites } }); notify(`Board search started (task #${r.id}): ${p.searches.length} searches.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
+  const start = async () => { const r = await startTask({ kind: "board_search", payload: { terms, countries, sites } }); notify(`Board search started (task #${r.id}): ${p.searches.length} searches.`, "ok"); qc.invalidateQueries({ queryKey: ["admin-tasks"] }); };
   const pr = run?.progress ?? {};
   return (<div className="stack fadein">
     <details className="notice fold-note"><summary>⚠️ <b>Experimental.</b> Use for personal job hunting only. <span className="muted">Why?</span></summary>These boards' terms do not allow automated searching and they block busy visitors. The crawler stays polite: one board at a time, requests spaced out, and a board that blocks it <b>rests</b> (10 min for LinkedIn, doubling if it happens again) instead of being pushed.</details>

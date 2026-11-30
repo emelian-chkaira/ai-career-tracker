@@ -7,7 +7,7 @@ import { useSectors } from "@/shared/api/meta";
 import type { Profile } from "@/shared/api/types";
 import { flag, modeLabel, WORK_MODES } from "@/shared/lib/geo";
 import { announceCrawl } from "@/features/jobs/CrawlNotice";
-import { postSearches, putCvDraft, uploadCvExtract } from "./api";
+import { createSearch, saveCvDraft, importCv } from "./api";
 
 export { useSectors } from "@/shared/api/meta";
 export const openSetup = () => window.dispatchEvent(new Event("open-setup"));
@@ -101,8 +101,8 @@ export function SkillsStep({ p, set, withCv = true }: { p: P; set: Set; withCv?:
   const upload = async (f: File) => {
     setBusy(true); setCvMsg("");
     try {
-      const r = await uploadCvExtract(f, { filename: f.name });
-      await putCvDraft({ draft: r });
+      const r = await importCv(f, { filename: f.name });
+      await saveCvDraft({ draft: r });
       const found = [...new Set([...(r.cv.skills ?? []), ...(r.cv.skill_groups ?? []).flatMap((g) => g.items)])];
       set({ skills: [...new Set([...(p.skills ?? []), ...found.slice(0, 12)])] });
       qc.invalidateQueries({ queryKey: ["stored-cv"] });
@@ -143,7 +143,7 @@ export function SetupWizard() {
     setBusy(true); setErr("");
     try {
       announceCrawl((await saveProfile({ ...pick(p), onboarded: true })).crawl, cname);
-      if (alert) await postSearches({ name: "My feed", params: { scope: "mine" }, alert_frequency: "daily" }).catch(() => undefined);
+      if (alert) await createSearch({ name: "My feed", params: { scope: "mine" }, alert_frequency: "daily" }).catch(() => undefined);
       qc.invalidateQueries({ queryKey: ["jobs"] }); qc.invalidateQueries({ queryKey: ["searches"] }); setOpen(false); go("/");
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };

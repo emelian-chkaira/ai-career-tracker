@@ -1,17 +1,17 @@
 """What the /cv_tailor endpoints do. No web framework here: routes call these."""
 import base64
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 from app.cvtools import latexcv
 from app.models import Job, User
 from app.services import fit_service as fs, llm_service as llm, tailor_service as ts
 from app.services.ai_cfg import require, http_error
 from app.core.errors import AppError
 from app.schemas.cv_tailor import AutoIn, EditIn, FieldIn, PdfIn, RebuildIn, RunIn
+from app.repositories import jobs as job_repo
 
 
 def _job(db: Session, jid: int) -> Job:
-    j = db.scalar(select(Job).where(Job.id == jid).options(selectinload(Job.company)))
+    j = job_repo.with_company(db, jid)
     if not j: raise AppError(404, "job not found")
     return j
 

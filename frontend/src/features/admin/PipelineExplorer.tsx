@@ -4,8 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { flag } from "@/shared/lib/geo";
 import { useSectors } from "@/shared/api/meta";
 import { ago, num } from "./ui";
-import { getAdminPipeline, type Pipeline, type Last } from "./api";
-export type { Pipeline } from "./api";
+import { getCrawlPipeline, type Pipeline, type Last } from "./api";
 
 /** Where a link or a step can send you. "setup", "storage", "companies" and "jobs" are older names that now open a section of Settings or Data. */
 export type CrawlTab = "overview" | "boards" | "settings" | "data" | "tasks" | "users" | "setup" | "storage" | "companies" | "jobs";
@@ -51,7 +50,7 @@ const STEPS: Step[] = [
 
 /** The crawler as six steps. Click one to see what it does, when it runs, what it did lately and what you can do about it. */
 export function PipelineExplorer() {
-  const q = useQuery({ queryKey: ["admin-pipeline"], refetchInterval: 15000, queryFn: () => getAdminPipeline() });
+  const q = useQuery({ queryKey: ["admin-pipeline"], refetchInterval: 15000, queryFn: () => getCrawlPipeline() });
   const sec = useSectors().data; const name = (k: string) => sec?.sectors.find((s) => s.key === k)?.label ?? k;
   const [sel, setSel] = useState<Step["id"]>("read");
   const p = q.data;

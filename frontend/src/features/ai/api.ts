@@ -7,5 +7,5 @@ export type Provider = { id: string; label: string; kind: string; needs_key: boo
 
 export const getAiSettings = () => api.get<AiSettings>("/ai/settings");
 export const getAiProviders = () => api.get<Provider[]>("/ai/providers");
-export const putAiSettings = (body: unknown) => api.put("/ai/settings", body);
-export const postAiTest = () => api.post<{ detail: string }>("/ai/test");
+export const saveAiSettings = (body: unknown) => api.put("/ai/settings", body);
+export const testAi = () => api.post<{ detail: string }>("/ai/test");

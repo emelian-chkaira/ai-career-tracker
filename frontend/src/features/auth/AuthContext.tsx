@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { setAccessToken, setAuthLostHandler, silentRefresh } from "@/shared/api/client";
 import type { TokenOut, User, Profile } from "@/shared/api/types";
 import { dropLegacy, forgetUser, setStorageUser } from "@/shared/lib/userStore";
-import { getAuthMe, postAuthGoogle, postAuthLogin, postAuthLogout, postAuthRegister, putAuthProfile } from "./api";
+import { getMe, signInWithGoogle, signIn, signOut, signUp, updateProfile } from "./api";
 
 dropLegacy();
 
@@ -32,19 +32,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthLostHandler(clear);
     (async () => {
       const tok = await silentRefresh();
-      if (tok) { setAccessToken(tok); try { own(await getAuthMe()); } catch { /* signed out */ } }
+      if (tok) { setAccessToken(tok); try { own(await getMe()); } catch { /* signed out */ } }
       setReady(true);
     })();
   }, [clear, own]);
 
   const value = useMemo<Ctx>(() => ({
     user, ready,
-    login: async (email, password) => adopt(await postAuthLogin({ email, password })),
-    register: async (email, password, name) => adopt(await postAuthRegister({ email, password, name })),
-    refresh: async () => { try { own(await getAuthMe()); } catch { /* not signed in */ } },
-    google: async (credential) => adopt(await postAuthGoogle({ credential })),
-    logout: async () => { try { await postAuthLogout(); } finally { clear(); } },
-    saveProfile: async (p) => { const u = await putAuthProfile(p); own(u); return u; },
+    login: async (email, password) => adopt(await signIn({ email, password })),
+    register: async (email, password, name) => adopt(await signUp({ email, password, name })),
+    refresh: async () => { try { own(await getMe()); } catch { /* not signed in */ } },
+    google: async (credential) => adopt(await signInWithGoogle({ credential })),
+    logout: async () => { try { await signOut(); } finally { clear(); } },
+    saveProfile: async (p) => { const u = await updateProfile(p); own(u); return u; },
   }), [user, ready, adopt, clear, own]);
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

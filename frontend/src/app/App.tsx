@@ -10,6 +10,7 @@ import { Drawer, Menu, Splitter, Tip, TipProvider, usePane, usePersisted } from 
 import { Icon } from "@/shared/ui/Icon";
 import { CommandBar } from "@/shared/ui/CommandBar";
 import { Logo } from "@/shared/ui";
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 import { SetupWizard } from "@/features/onboarding/SetupWizard";
 import { FirstRunGuide } from "@/features/onboarding/FirstRunGuide";
 
@@ -67,7 +68,7 @@ function Layout() {
         {user ? <Menu label="Account menu" trigger={<span className="row" style={{ gap: 8, flexWrap: "nowrap" }}><span className="avatar">{(user.name || user.email)[0].toUpperCase()}</span><span className="small email">{user.name || user.email}</span></span>}
           items={[{ label: user.email, onSelect: () => go("/profile") }, { label: "Settings", onSelect: () => go("/profile") }, { label: "CV Studio", onSelect: () => go("/cv") }, { label: "Sign out", onSelect: logout, danger: true }]} />
           : <><Link className="btn ghost small" to="/login">Sign in</Link><Link className="btn small" to="/register">Sign up</Link></>}</div></header>
-      <main className="main"><VerifyBanner /><Suspense fallback={loading}><Outlet /></Suspense></main></div>
+      <main className="main"><VerifyBanner /><ErrorBoundary key={loc.pathname}><Suspense fallback={loading}><Outlet /></Suspense></ErrorBoundary></main></div>
     <CommandBar /><SetupWizard /></div>);
 }
 function Protected({ admin = false }: { admin?: boolean }) {

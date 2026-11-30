@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { label } from "@/shared/lib/format";
 import { ActionButton, Modal, Spinner, num, useNotify } from "./ui";
-import { deleteAdminPolicy, getAdminMaintenancePreview, getStoragePolicy, postAdminMaintenance, putAdminPolicy } from "./api";
+import { resetPolicy, previewMaintenance, getStoragePolicy, runMaintenance, savePolicy } from "./api";
 
 
 const ACTIONS: { id: string; title: string; what: string; danger?: boolean }[] = [
@@ -23,7 +23,7 @@ export function StorageTab({ isAdmin }: { isAdmin: boolean }) {
   const dirty = !!p && (JSON.stringify([...keep].sort()) !== JSON.stringify(p.keep_domains) || age !== p.max_job_age_days || exp !== p.delete_expired_after_days);
   if (!p) return <div className="card muted">Loading…</div>;
   const max = Math.max(1, ...Object.values(p.by_domain)); const total = Object.values(p.by_domain).reduce((a, b) => a + b, 0);
-  const save = async () => { try { await putAdminPolicy({ keep_domains: keep, max_job_age_days: age, delete_expired_after_days: exp }); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); notify("Storage policy saved. New scans use it right away; run “Apply storage policy” to clean what is already stored.", "ok"); } catch (e) { notify((e as Error).message, "bad"); } };
+  const save = async () => { try { await savePolicy({ keep_domains: keep, max_job_age_days: age, delete_expired_after_days: exp }); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); notify("Storage policy saved. New scans use it right away; run “Apply storage policy” to clean what is already stored.", "ok"); } catch (e) { notify((e as Error).message, "bad"); } };
   return (
     <div className="stack">
       <div className="card stack">
@@ -35,7 +35,7 @@ export function StorageTab({ isAdmin }: { isAdmin: boolean }) {
         </div>
         {isAdmin && <div className="row"><ActionButton className="btn" disabled={!dirty} run={save}>Save policy</ActionButton>
           <button className="btn ghost" disabled={!dirty} onClick={() => { setKeep(p.saved_domains ?? p.keep_domains); setAge(p.max_job_age_days); setExp(p.delete_expired_after_days); }}>Undo changes</button>
-          <ActionButton className="btn ghost" run={async () => { await deleteAdminPolicy(); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); notify("Back to the defaults from .env.", "ok"); }}>Reset to .env defaults</ActionButton>
+          <ActionButton className="btn ghost" run={async () => { await resetPolicy(); await qc.invalidateQueries({ queryKey: ["admin-policy"] }); notify("Back to the defaults from .env.", "ok"); }}>Reset to .env defaults</ActionButton>
           {dirty && <span className="small warn">unsaved changes</span>}</div>}
         <div className="small muted">Saved in the database and applied to every new scan within seconds. Defaults come from <code>.env</code> ({p.defaults.keep_domains.join(", ") || "all domains"}, {p.defaults.max_job_age_days || "no"} day limit).</div>
       </div>
@@ -52,7 +52,7 @@ export function StorageTab({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-function usePreview(id: string) { return useQuery({ queryKey: ["preview", id], queryFn: () => getAdminMaintenancePreview(id), refetchInterval: 20000 }); }
+function usePreview(id: string) { return useQuery({ queryKey: ["preview", id], queryFn: () => previewMaintenance(id), refetchInterval: 20000 }); }
 const sum = (o?: Record<string, number>) => Object.entries(o ?? {}).filter(([k]) => k !== "pipeline_entries_lost" && k !== "nothing_to_do").reduce((a, [, v]) => a + v, 0);
 
 function ActionRow({ a, onAsk }: { a: (typeof ACTIONS)[number]; onAsk(): void }) {
@@ -73,7 +73,7 @@ function RunModal({ a, onClose, onResult }: { a: (typeof ACTIONS)[number]; onClo
     {a.danger && <label className="small"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> I understand this cannot be undone.</label>}
     <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={onClose}>Cancel</button>
       <ActionButton className={`btn ${a.danger ? "danger" : ""}`} disabled={a.danger && !sure} run={async () => {
-        try { const r = await postAdminMaintenance(a.id, a.danger ? { confirm: true } : {}); const e = Object.entries(r); onResult(e.length ? e.map(([k, v]) => `${num(v)} ${nice(k)}`).join(", ") : "done", true); }
+        try { const r = await runMaintenance(a.id, a.danger ? { confirm: true } : {}); const e = Object.entries(r); onResult(e.length ? e.map(([k, v]) => `${num(v)} ${nice(k)}`).join(", ") : "done", true); }
         catch (e) { onResult((e as Error).message, false); } }}>Run now</ActionButton></div></Modal>;
 }
 

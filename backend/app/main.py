@@ -1,4 +1,4 @@
-import os, logging
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,12 +8,12 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from app.core.config import settings
 from app.core.db import engine
-from app.core import ratelimit
+from app.core import observability, ratelimit
 from app.core.deps import client_ip
 from app.core.errors import AppError
 from app.api.v1 import api
 
-log = logging.getLogger("careers")
+observability.configure_logging()
 HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
 
 
@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="AI Career Tracker API", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
-if settings.cors_list: app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Total-Count"])
+if settings.cors_list: app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Total-Count", "X-Request-ID"])
 
 
 @app.exception_handler(AppError)
@@ -44,6 +44,9 @@ async def guard(request: Request, call_next):
     resp = await call_next(request)
     for k, v in HEADERS.items(): resp.headers.setdefault(k, v)
     return resp
+
+
+app.middleware("http")(observability.trace)         # added last, so it wraps everything above
 
 
 @app.get("/healthz")

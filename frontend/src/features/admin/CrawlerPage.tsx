@@ -16,7 +16,7 @@ import { FocusCard, SpeedCard } from "./SpeedFocus";
 import { TasksPanel } from "./TasksTab";
 import { UsersTab } from "./UsersTab";
 import { Fold, NotifyProvider, num } from "./ui";
-import { getAdminStats, getAdminWorker } from "./api";
+import { getCrawlStats, getWorkerInfo } from "./api";
 
 type Main = "overview" | "boards" | "settings" | "data" | "tasks" | "users";
 const TABS: [Main, string, string][] = [["overview", "crawler", "Overview"], ["boards", "search", "Job boards"], ["settings", "filter", "Settings"], ["data", "company", "Companies & jobs"], ["tasks", "menu", "Tasks"], ["users", "profile", "Users"]];
@@ -37,8 +37,8 @@ export function CrawlerPage() {
   const [tab, aliasView] = (ALIAS[raw] ?? [TABS.find((t) => t[0] === raw)?.[0] ?? "overview"]) as [Main, string?];
   const view = (sp.get("view") ?? aliasView) === "jobs" ? "jobs" : "companies"; const openStorage = aliasView === "storage";
   const go = (t: CrawlTab, v?: string) => { const [m, av] = ALIAS[t] ?? [t as Main, undefined]; const vv = v ?? av; setSp(m === "overview" ? {} : { tab: m, ...(vv ? { view: vv } : {}) }, { replace: true }); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const stats = useQuery({ queryKey: ["admin-stats"], refetchInterval: 15000, queryFn: () => getAdminStats() });
-  const w = useQuery({ queryKey: ["admin-worker"], refetchInterval: 5000, queryFn: () => getAdminWorker() }).data;
+  const stats = useQuery({ queryKey: ["admin-stats"], refetchInterval: 15000, queryFn: () => getCrawlStats() });
+  const w = useQuery({ queryKey: ["admin-worker"], refetchInterval: 5000, queryFn: () => getWorkerInfo() }).data;
   const s = stats.data;
   const count: Partial<Record<Main, string>> = s ? { data: `${num(s.companies)} · ${num(s.open_jobs)}`, users: num(s.users) } : {};
   return (

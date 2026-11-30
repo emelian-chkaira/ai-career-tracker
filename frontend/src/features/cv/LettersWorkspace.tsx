@@ -3,7 +3,7 @@ import { uget, uset } from "@/shared/lib/userStore";
 import { useDocs, useRefreshDocs, foldersOf } from "@/features/fit/api";
 import { DocBar } from "./DocBar";
 import { ChatPanel } from "./ChatPanel";
-import { deleteDoc, getLetterDoc, postCvLetterPdf, postDocs, putDoc, uploadCvExtractText } from "./api";
+import { deleteDoc, getLetterDoc, buildLetterPdf, createDoc, saveDoc, extractLetterText } from "./api";
 
 const blobUrl = (b64: string) => URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: "application/pdf" }));
 const save = (name: string, href: string) => { const a = document.createElement("a"); a.href = href; a.download = name; a.click(); };
@@ -18,7 +18,7 @@ export function LettersWorkspace({ lead, cv, jobId, tone, setTone, generating, o
   const [pdf, setPdf] = useState<{ url: string; kb: number } | null>(null); const [pdfErr, setPdfErr] = useState(""); const [busy, setBusy] = useState(false); const [state, setState] = useState("");
   const [tab, setTab] = useState<"text" | "pdf">("text"); const [copied, setCopied] = useState(false); const dirty = useRef(false); const cur = list.find((d) => d.id === id); const jobNo = jobId ? +jobId : null;
   const guard = async (fn: () => Promise<void>) => { setBusy(true); try { await fn(); } catch (e) { onErr((e as Error).message); } finally { setBusy(false); } };
-  const create = async (name: string, body: string, fold: string) => { const d = await postDocs({ kind: "cover", name, data: { text: body }, folder: fold, job_id: jobNo }); refresh(); return d.id; };
+  const create = async (name: string, body: string, fold: string) => { const d = await createDoc({ kind: "cover", name, data: { text: body }, folder: fold, job_id: jobNo }); refresh(); return d.id; };
   const open = (n: number) => guard(async () => { const d = await getLetterDoc(n); dirty.current = false; setId(n); setText(d.data.text ?? ""); uset("letter-active", String(n)); });
   // open the letter used last (or the first one) once the list arrives
   useEffect(() => { if (id === null && list.length) { const want = +(uget("letter-active") ?? 0); open((list.find((d) => d.id === want) ?? list[0]).id); } }, [list.length]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -27,14 +27,14 @@ export function LettersWorkspace({ lead, cv, jobId, tone, setTone, generating, o
   // autosave a second after the last keystroke
   useEffect(() => {
     if (!id || !dirty.current) return; setState("Saving…");
-    const t = setTimeout(() => { putDoc(id, { data: { text } }).then(() => { dirty.current = false; setState("Saved"); refresh(); }).catch((e) => setState(`Not saved: ${(e as Error).message}`)); }, 1000);
+    const t = setTimeout(() => { saveDoc(id, { data: { text } }).then(() => { dirty.current = false; setState("Saved"); refresh(); }).catch((e) => setState(`Not saved: ${(e as Error).message}`)); }, 1000);
     return () => clearTimeout(t);
   }, [text, id]);   // eslint-disable-line react-hooks/exhaustive-deps
   // PDF preview in the same look as the CV
   useEffect(() => {
     if (!text.trim()) { setPdf(null); return; }
     let stale = false; const t = setTimeout(async () => {
-      try { const r = await postCvLetterPdf({ text, cv, job_id: jobNo }); if (stale) return; setPdfErr(""); setPdf((o) => { if (o) URL.revokeObjectURL(o.url); return { url: blobUrl(r.pdf_b64), kb: Math.round(r.bytes / 1024) }; }); }
+      try { const r = await buildLetterPdf({ text, cv, job_id: jobNo }); if (stale) return; setPdfErr(""); setPdf((o) => { if (o) URL.revokeObjectURL(o.url); return { url: blobUrl(r.pdf_b64), kb: Math.round(r.bytes / 1024) }; }); }
       catch (e) { if (!stale) setPdfErr((e as Error).message); }
     }, 900);
     return () => { stale = true; clearTimeout(t); };
@@ -44,14 +44,14 @@ export function LettersWorkspace({ lead, cv, jobId, tone, setTone, generating, o
   const upload = (files: File[]) => guard(async () => {
     let last = 0; const bad: string[] = [];
     for (const f of files) {
-      try { const r = await uploadCvExtractText(f, { filename: f.name }); last = await create(f.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Uploaded letter", r.text, cur?.folder ?? ""); }
+      try { const r = await extractLetterText(f, { filename: f.name }); last = await create(f.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Uploaded letter", r.text, cur?.folder ?? ""); }
       catch (e) { bad.push(`${f.name}: ${(e as Error).message}`); }
     }
     if (last) await open(last); if (bad.length) throw new Error(`Could not read ${bad.join("; ")}`);
   });
-  const rename = () => guard(async () => { const n = window.prompt("New name", cur?.name ?? ""); if (cur && n?.trim()) { await putDoc(cur.id, { name: n }); refresh(); } });
+  const rename = () => guard(async () => { const n = window.prompt("New name", cur?.name ?? ""); if (cur && n?.trim()) { await saveDoc(cur.id, { name: n }); refresh(); } });
   const dup = () => guard(async () => { const n = window.prompt("Name for the copy", `${cur?.name ?? "Letter"} copy`); if (!n?.trim()) return; const nid = await create(n.trim(), text, cur?.folder ?? ""); dirty.current = false; setId(nid); });
-  const move = (f: string) => guard(async () => { if (cur) { await putDoc(cur.id, { folder: f }); refresh(); } });
+  const move = (f: string) => guard(async () => { if (cur) { await saveDoc(cur.id, { folder: f }); refresh(); } });
   const del = () => guard(async () => {
     if (!cur || !window.confirm(`Delete “${cur.name}”? This cannot be undone.`)) return; await deleteDoc(cur.id); refresh();
     const left = list.filter((d) => d.id !== cur.id); if (left.length) await open(left[0].id); else { setId(null); setText(""); uset("letter-active", null); }
