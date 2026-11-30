@@ -23,7 +23,7 @@ NAV = _R(r"^\W*(?:skip to (?:main )?content|skip navigation|read more|lees (?:me
          r"details|open (?:positions|vacancies|roles)|jobs|careers?|werken bij|search jobs|job alert|job alerts|home|menu|contact|back|terug|zurück|next|previous|volgende|vorige|"
          r"en savoir plus|postuler|ver oferta|saiba mais|leggi (?:di più|tutto)|scopri di più|bewerben|stelle ansehen|job ansehen|cookies?|privacy(?: policy| statement)?|"
          r"click here|klik hier|hier klicken|show more|toon meer|load more|(?:view|see) job (?:&|and) apply|(?:job ?)?details? ansehen|job details|stellendetails|"
-         r"zur stellenanzeige|stellenanzeige|jetzt ansehen|ansehen|mehr details|more|meer|vacature bekijken|bekijk|view|apply for this job|apply for job)\W*$")
+         r"zur stellenanzeige|stellenanzeige|jetzt ansehen|da remoto|in sede|ibrido|candidati(?: ora| subito)?|invia (?:la )?(?:tua )?candidatura|lavora con noi|posizioni aperte|ansehen|mehr details|more|meer|vacature bekijken|bekijk|view|apply for this job|apply for job)\W*$")
 JOB_NOUN = _R(r"(engineer|developer|ontwikkelaar|entwickler|manager|specialist|consultant|adviseur|berater|analyst|analist|architect|designer|planner|coordinator|co[öo]rdinator|"
               r"assistant|assistent|medewerker|mitarbeiter|technicus|techniker|monteur|meister|leiter|leider|lead|director|officer|scientist|researcher|onderzoeker|"
               r"\bintern(?!ation)|internship|\bstage\b|stagiair|trainee|werkstudent|ausbildung|apprentice|nurse|verpleeg|docent|teacher|lehrer|accountant|controller|recruiter|"

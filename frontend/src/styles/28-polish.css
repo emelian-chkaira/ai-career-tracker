@@ -22,10 +22,6 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 .inbox-hero>div:last-child{max-width:340px;min-width:0}
 .inbox-hero code{overflow-wrap:anywhere;white-space:normal}
 
-/* pipeline summary: wrap instead of cutting chips and range buttons off */
-.pstats{flex-wrap:wrap!important;row-gap:8px}
-.pstats .fchips{flex-wrap:wrap!important;overflow:visible!important;flex:1 1 260px;min-width:0}
-.pstats .seg{flex:none}
 
 /* crawler step cards: the step number no longer sits on the title */
 .pstep b{padding-right:18px}

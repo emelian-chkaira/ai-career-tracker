@@ -272,4 +272,4 @@ Deploy for free with [Oracle Cloud](docs/DEPLOY_ORACLE.md) or [Render](docs/DEPL
 
 <p align="center"><sub>👤 Built by Emelian Chkaira: <a href="https://emelianchkaira.netlify.app">portfolio website</a></sub></p>
 
-<p align="center"><sub>📱 Native app: <a href="https://github.com/emelian-chkaira/ai-career-tracker-mobile">ai-career-tracker-mobile</a> · 📐 <a href="PLAN.md">Design notes</a> · ⚖️ <a href="docs/JOBOPS_COMPARISON.md">Compared with JobOps</a> · 🤝 <a href="CONTRIBUTING.md">Contributing</a> · MIT licensed</sub></p>
+<p align="center"><sub>📱 Native app: <a href="https://github.com/emelian-chkaira/ai-career-tracker-mobile">ai-career-tracker-mobile</a> · 📐 <a href="PLAN.md">Design notes</a> · 🤝 <a href="CONTRIBUTING.md">Contributing</a> · MIT licensed</sub></p>

@@ -5,6 +5,7 @@ _NL = set("de het een en van voor met op te zijn wij jij je jouw onze ons bij na
 _EN = set("the and of to in for with you your we our will as on at be or this that from have are can who what how about all more their they it its an by not but if into over such other which an any has was were been do does".split())
 _DE = set("der die das und nicht mit für von zu den dem ein eine einen ist sind wir sie ihr ihre auf bei oder als auch werden wird sich im zum zur über unser unsere deine dein aus nach".split())
 _FR = set("le la les des une un et pour avec dans sur nous vous votre vos notre nos est sont du au aux ce cette qui que par ou plus être avoir sera poste mission".split())
+_IT = set("il di che per con una del della dei delle degli nel nella alla sono siamo gli anche nostro nostra nostri nostre sarà presso tra lavoro esperienza".split())
 _WORD = re.compile(r"[a-zà-ÿ']+")
 def dutch_share(text):
     """(dutch words, english words) among the function words of `text`: a Dutch posting uses 'een', 'het', 'voor'; an English one 'the', 'and', 'of'."""
@@ -12,12 +13,12 @@ def dutch_share(text):
 def language(title, desc):
     t = f"{title} {desc}"
     if NL_REQ.search(t): return "dutch_required"
-    ws = _WORD.findall(f"{title} {(desc or '')[:3500]}".lower()); nl, en, de, fr = (sum(w in x for w in ws) for x in (_NL, _EN, _DE, _FR))
-    if nl >= 5 and nl >= en * 0.7 and nl >= de and nl >= fr: return "dutch_required"       # the posting itself is written in Dutch: Dutch is needed to read it, let alone to do the job
-    if max(de, fr) >= 5 and max(de, fr) >= en * 0.7: return "non_english"                  # German or French posting: English is not enough either
+    ws = _WORD.findall(f"{title} {(desc or '')[:3500]}".lower()); nl, en, de, fr, it = (sum(w in x for w in ws) for x in (_NL, _EN, _DE, _FR, _IT))
+    if nl >= 5 and nl >= en * 0.7 and nl >= de and nl >= fr and nl >= it: return "dutch_required"       # the posting itself is written in Dutch: Dutch is needed to read it, let alone to do the job
+    if max(de, fr, it) >= 5 and max(de, fr, it) >= en * 0.7: return "non_english"          # German, French or Italian posting: English is not enough either
     if NL_PLUS.search(t): return "dutch_plus"
     return "english_ok"
-INTERN_RE = re.compile(r"\b(intern|interns|internship|internships|stage|stagiair|stagiaire|stages|werkstudent|working student|thesis|afstudeer\w*|praktikum|co-?op|apprentice\w*|summer student|student assistant|studentassistent|bijbaan|meewerkstage|praktijkopdracht|studentenbaan|student job|graduation (project|internship|assignment|thesis)|master'?s? thesis|bachelor'?s? thesis|research intern|summer (internship|school)|afstudeeropdracht|afstudeerstage|stage ?plek|stageplaats)\b", re.I)
+INTERN_RE = re.compile(r"\b(intern|interns|internship|internships|stage|stagiair|stagiaire|stages|werkstudent|working student|thesis|afstudeer\w*|praktikum|\w+praktikum|praktikant\w*|pflichtpraktik\w*|praxissemester|tirocini|tirocinio|tirocinante|stagista|co-?op|apprentice\w*|summer student|student assistant|studentassistent|bijbaan|meewerkstage|praktijkopdracht|studentenbaan|student job|graduation (project|internship|assignment|thesis)|master'?s? thesis|bachelor'?s? thesis|research intern|summer (internship|school)|afstudeeropdracht|afstudeerstage|stage ?plek|stageplaats)\b", re.I)
 TRAINEE_RE = re.compile(r"\b(trainee|traineeship|graduate (programme|program|scheme)|management trainee|graduate programme|young professional|starters? programma|leerwerk|early[- ]careers?|graduate (trainee|job)|starterfunctie|young talent)\b", re.I)
 def job_type(title, desc=""):
     t = title or ""

@@ -48,7 +48,7 @@ test("search, sign up, track a job and open the AI panels", async ({ page }) => 
   await page.goto("/pipeline");
   await expect(page.getByText("Applied").first()).toBeVisible();
   const col = page.getByRole("button", { name: /Minimise Applied/ }); await col.click();
-  await expect(page.getByRole("button", { name: /Expand Applied/ })).toBeVisible(); await expect(page.locator(".pcard")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Expand Applied/ })).toBeVisible(); await expect(page.locator(".pl-row")).toHaveCount(0);
   await page.getByRole("button", { name: "Account menu" }).click(); await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
 });
 

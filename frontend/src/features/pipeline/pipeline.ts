@@ -17,3 +17,7 @@ export function filterPipeline(items: PipeJob[], companies: string[], find: stri
   return items.filter((j) => (!companies.length || companies.includes(j.company.name))
     && (!q || [j.title, j.company.name, ...(j.emails ?? []).map((e) => e.subject ?? "")].some((t) => t.toLowerCase().includes(q))));
 }
+
+/** The order of the list: what needs you most comes first, closed applications last. */
+const ATTENTION = ["offer", "final_round", "interview", "team_match", "assessment", "screening", "applied", "shortlisted", "accepted", "rejected", "withdrawn", "skipped"];
+export const byAttention = (stages: string[]) => [...stages].sort((a, b) => ATTENTION.indexOf(a) - ATTENTION.indexOf(b));

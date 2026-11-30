@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlparse
 import httpx
 from bs4 import BeautifulSoup
-from . import dates
+from . import dates, dedupe
 from .text import norm
 
 from app.core.config import settings
@@ -199,7 +199,8 @@ def find_board(name, hint_slug=None):
     return None
 
 # ---- website + careers page ----
-CAREER_WORDS = re.compile(r"career|jobs|vacanc|vacature|werken[- ]?bij|join[- ]?us|solliciteer|traineeship|stage", re.I)
+CAREER_WORDS = re.compile(r"career|jobs|vacanc|vacature|werken[- ]?bij|join[- ]?us|solliciteer|traineeship|stage"
+                          r"|karriere|stellenangebot|offene[- ]stellen|lavora[- ]?con[- ]?noi|carriere|posizioni[- ]aperte", re.I)
 ATS_PATTERNS = [("workday", r"([\w-]{1,80})\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([\w-]{1,80})"),
                 ("teamtailor", r"([\w-]{1,80})\.teamtailor\.com"), ("personio", r"([\w-]{1,80})\.jobs\.personio\.(?:de|com)"),
                 ("bamboohr", r"([\w-]{1,80})\.bamboohr\.com"), ("homerun", r"([\w-]{1,80})\.homerun\.co"),
@@ -252,12 +253,30 @@ def sitemap_career_urls(base):
         if out: break
     return out[:6]
 
+# German and Italian sites rarely use the English paths. These are tried only for sites in those languages, so other employers cost no extra requests.
+LOCAL_CAREER_PATHS = {"de": ("/karriere", "/jobs-karriere", "/de/karriere", "/stellenangebote", "/unternehmen/karriere"),
+                      "it": ("/lavora-con-noi", "/it/lavora-con-noi", "/carriere", "/careers/posizioni-aperte", "/azienda/lavora-con-noi")}
+LOCAL_STUDENT_PATHS = {"de": ("/karriere/studierende", "/karriere/studenten", "/karriere/praktikum", "/praktikum", "/studenten-praktikum", "/jobs/praktikum"),
+                       "it": ("/lavora-con-noi/stage", "/tirocini", "/stage-e-tirocini", "/carriere/studenti", "/lavora-con-noi/studenti", "/studenti")}
+TLD_LANGUAGES = {"de": "de", "at": "de", "ch": "de", "it": "it"}
+
+
+def site_languages(base, home_html=""):
+    """Which of the languages above this site is likely written in: from its domain ending and the page's own lang attribute."""
+    tld = (urlparse(base).hostname or "").rsplit(".", 1)[-1]
+    m = re.search(r"<html[^>]{0,300}?\slang=[\"']?([a-z]{2})", (home_html or "")[:5000], re.I)
+    return [x for x in dict.fromkeys((TLD_LANGUAGES.get(tld), m.group(1).lower() if m else None)) if x in LOCAL_CAREER_PATHS]
+
+
 def find_careers(base, home_html):
     soup = BeautifulSoup(home_html, "lxml")
     host = urlparse(base).netloc.replace("www.", "")
     links = [urljoin(base, a["href"]) for a in soup.find_all("a", href=True) if CAREER_WORDS.search(a["href"] + " " + a.get_text(" "))]   # nav + footer links
     links = [l for l in links if urlparse(l).scheme in ("http", "https")][:12]
     links += [f"https://{pre}.{host}" for pre in ("werkenbij", "careers", "jobs", "career", "vacatures")]
+    langs = site_languages(base, home_html)
+    if "de" in langs: links.append(f"https://karriere.{host}")
+    links += [urljoin(base, p) for x in langs for p in LOCAL_CAREER_PATHS[x]]
     links += [urljoin(base, p) for p in CAREER_PATHS]
     tried, sm_done = 0, False
     for l in dict.fromkeys(links):
@@ -270,7 +289,8 @@ def find_careers(base, home_html):
                 if html: return sl, html
     return None
 
-STUDENT_WORDS = re.compile(r"intern|stage|stagiair|student|graduate|trainee|early[- ]career|werkstudent|afstudeer|thesis|campus|young[- ]talent|starters?", re.I)
+STUDENT_WORDS = re.compile(r"intern|stage|stagiair|student|graduate|trainee|early[- ]career|werkstudent|afstudeer|thesis|campus|young[- ]talent|starters?"
+                           r"|praktik|studierende|abschlussarbeit|tirocin|neolaureat", re.I)
 def student_pages(base, *htmls):
     """Links to dedicated internship / student / graduate pages found on the homepage or careers page, plus common paths."""
     out = []
@@ -280,6 +300,7 @@ def student_pages(base, *htmls):
             if urlparse(u).scheme in ("http", "https") and STUDENT_WORDS.search(a.get_text(" ") + " " + urlparse(u).path) and u.rstrip("/") != base.rstrip("/"): out.append(u)
     host = urlparse(base).netloc
     root = ".".join(host.replace("www.", "").split(".")[-2:]) if not host.endswith((".co.uk", ".com.au")) else ".".join(host.split(".")[-3:])
+    out += [urljoin(base, p) for x in site_languages(base, htmls[0] if htmls else "") for p in LOCAL_STUDENT_PATHS[x]]      # before the general ones: only the first STUDENT_MAX_PAGES are read
     out += [urljoin(base, p) for p in STUDENT_PATHS]
     out += [f"https://{sub}.{root}{p}" for sub in ("werkenbij", "careers", "jobs") for p in ("/stage", "/internships", "/studenten")]
     same = lambda u: urlparse(u).netloc.replace("www.", "").endswith(root)
@@ -292,7 +313,7 @@ STUDENT_MAX_PAGES = 14
 
 STUDENT_RECHECK_DAYS = 56                                # every 8 weeks all candidate paths are tried again (new pages appear)
 
-_STUDENT_WORD = re.compile(r"(?<![a-z])(intern|interns|internship|stage|stagiaire?|stageplek|afstudeer[a-z]*|werkstudent[a-z]*|working[ -]student|student|trainee[a-z]*|praktik[a-z]+|graduate|tirocinio)(?![a-z])", re.I)
+_STUDENT_WORD = re.compile(r"(?<![a-z])(intern|interns|internship|stage|stagiaire?|stageplek|afstudeer[a-z]*|werkstudent[a-z]*|working[ -]student|student|trainee[a-z]*|praktik[a-z]+|pflichtpraktik[a-z]+|graduate|tirocinio|tirocini|tirocinante|stagista)(?![a-z])", re.I)
 
 
 def says_student(title: str, url: str) -> bool:
@@ -371,13 +392,33 @@ def page_date(html):
     return None
 
 JOBLINK = re.compile(r"/(job|jobs|vacature|vacatures|vacancy|vacancies|position|positions|careers?|find-your-job)/[^/?#]+", re.I)
+# German and Italian job links. A gender marker such as (m/w/d) in the link text marks a posting wherever it points. Without one, the link must
+# sit in a job section AND name a role: those sections also hold team, training and benefit pages, which must not be saved as jobs.
+LOCAL_JOBLINK = re.compile(r"/(stellenangebote?|stellenanzeigen?|stellen|offene-stellen|karriere|posizioni(-aperte)?|offerte-di-lavoro|lavora-con-noi)/[^/?#]+", re.I)
+LOCAL_ROLE = re.compile(r"entwickler|ingenieur|informatiker|administrator|architekt|berater|techniker|referent|sachbearbeiter|mitarbeiter(?:in)?\b|werkstudent|praktikant|"
+                        r"developer|engineer|analyst|consultant|specialist|manager|"
+                        r"sviluppat|programmat|analista|consulente|ingegnere|tecnico|sistemista|addett|impiegat|responsabile|specialista|stagista|tirocinante", re.I)
+
+
+def local_job_link(title: str, path: str) -> bool:
+    if dedupe.GENDER.search(title): return True
+    return bool(LOCAL_JOBLINK.search(path) and len(title.split()) >= 2 and len(title) <= 90 and LOCAL_ROLE.search(title) and not dedupe.NAV.match(title))
+
+
+def plausible_xhr_job(title: str, link: str, page: str) -> bool:
+    """A page's JSON also lists sponsors, partners and shops as name + link. Off the employer's own site, an entry counts as a
+    posting only when its link or its title says so."""
+    site = lambda u: ".".join((urlparse(u).hostname or "").split(".")[-2:])
+    return bool(site(link) == site(page) or detect_ats(link) or JOBLINK.search(urlparse(link).path) or dedupe.JOB_NOUN.search(title) or dedupe.GENDER.search(title))
+
+
 def generic_links(html, base):
     out, seen = [], set()
     for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
         u = urljoin(base, a["href"]).split("#")[0]
         lines = [x for x in a.get_text("\n", strip=True).split("\n") if x and x.upper() not in ("NEW", "NIEUW")]
         t = lines[0] if lines else ""; loc = " ".join(lines[1:])[:120]
-        if JOBLINK.search(urlparse(u).path) and 6 < len(t) < 160 and u not in seen:
+        if 6 < len(t) < 160 and u not in seen and u.startswith("http") and u.rstrip("/") != base.split("#")[0].rstrip("/") and (JOBLINK.search(urlparse(u).path) or local_job_link(t, urlparse(u).path)):
             seen.add(u); out.append(dict(title=t, location=loc, url=u, description="", posted_at=None))
     idlike = [j for j in out if re.search(r"(-|/)j?\d{5,}(/|$)", urlparse(j["url"]).path)]
     if len(idlike) >= 5: out = idlike          # real postings carry an id; drops category/filter links
@@ -511,7 +552,7 @@ def _render_scan(url, click=()):
                 t = next((x[k] for k in ("title", "jobTitle", "name", "position", "text") if isinstance(x.get(k), str)), None)
                 link = next((x[k] for k in ("absolute_url", "hostedUrl", "applyUrl", "jobUrl", "url", "link") if isinstance(x.get(k), str) and x[k].startswith("http")), None)
                 loc = x.get("location") if isinstance(x.get("location"), str) else (x.get("locationsText") or x.get("city") or "")
-                if t and link: jobs.append(dict(title=t, location=loc if isinstance(loc, str) else "", url=link, description="", posted_at=None))
+                if t and link and plausible_xhr_job(t, link, url): jobs.append(dict(title=t, location=loc if isinstance(loc, str) else "", url=link, description="", posted_at=None))
     for h in pages_html[1:] if jobs else pages_html: jobs += generic_links(h, url)
     seen, uniq = set(), []
     for j in jobs:
@@ -550,6 +591,33 @@ def _finish(res):
     if skipped: res["note"] += f" · skipped {skipped} dead link{'s' if skipped != 1 else ''}"
     res["memory"], res["dead_links"] = m, new_dead
     return res
+
+OPENINGS = re.compile(r"posizioni[- ]aperte|offerte[- ]di[- ]lavoro|stellenangebote|stellenanzeigen|offene[- ]stellen|zu den (?:stellen|jobs)|jobs ansehen", re.I)
+
+
+def openings_pages(url, html):
+    """Many German and Italian careers pages only introduce the company; the list is one click further ("Posizioni aperte", "Zu den
+    Stellenanzeigen"). -> up to two such pages on the same site (another company's job portal would put its jobs under this employer)."""
+    site = lambda u: ".".join((urlparse(u).hostname or "").split(".")[-2:])
+    here, out = url.split("#")[0].rstrip("/"), []
+    for a in BeautifulSoup(html or "", "lxml").find_all("a", href=True):
+        u = urljoin(url, a["href"]).split("#")[0]
+        if not u.startswith("http") or u.rstrip("/") == here or u in out: continue
+        if OPENINGS.search(a.get_text(" ", strip=True) + " " + urlparse(u).path) and (site(u) == site(url) or detect_ats(u)): out.append(u)
+    return out[:2]
+
+
+def read_openings(url):
+    """One page behind an "open positions" link, read the same ways as a careers page. -> (jobs, ats, slug)"""
+    h = get(url) or ""
+    d = detect_ats(url) or detect_ats(h)
+    if d and d[0] in ADAPTERS:
+        jobs = ADAPTERS[d[0]](d[1])
+        if jobs: return jobs, d[0], d[1]
+    jobs = jsonld_jobs(h, url) or generic_links(h, url)
+    if not jobs and h: jobs, _ = render_scan(url)
+    return jobs, "html", None
+
 
 def _scan_company(c: dict):
     """-> dict(website, careers_url, ats, ats_slug, resolved_via, jobs, note) and, when they were read, the pages in _home / _careers"""
@@ -609,6 +677,11 @@ def _scan_company(c: dict):
         have = {j["url"] for j in jobs}; jobs += [j for j in extra if j["url"] not in have]
     static = generic_links(chtml, res["careers_url"])
     if len(static) > len(jobs): jobs = static            # JS added nothing: keep the static links
+    if not jobs:
+        for u in openings_pages(res["careers_url"], chtml + (rhtml or "")):
+            j2, ats, slug = read_openings(u)
+            if j2:
+                res.update(careers_url=u, jobs=j2, ats=ats, ats_slug=slug or res["ats_slug"], note="found behind the open positions link"); return res
     res.update(jobs=jobs, ats="playwright" if jobs else "html", note="rendered with Playwright (paginated)" if jobs else "careers page rendered, no postings found")
     return res
 

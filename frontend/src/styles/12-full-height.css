@@ -12,16 +12,8 @@
   .jfull .chips-row{margin-top:6px}
 }
 
-/* Pipeline: slim stats strip, board fills the screen, each column scrolls inside */
-.pstats{display:flex;align-items:center;gap:20px;padding:10px 16px;flex-wrap:wrap}
-.pstats .kpi b{font-size:21px}.spark-w{display:flex;flex-direction:column;gap:2px;min-width:140px;flex:0 1 220px}.spark{height:34px!important;width:100%}
-.fchips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:200px}.fchip{font-size:12px;background:var(--chip);color:var(--chip-ink);border-radius:999px;padding:2px 9px}.fchip b{margin-left:3px}
-.pscroll{flex:1;min-height:0;overflow-y:auto}
 @media(min-width:901px){
-  .pfull{height:calc(100dvh - 20px);display:flex;flex-direction:column;gap:10px;min-height:520px}
-  .main:has(.pfull){padding-bottom:22px}
 }
-@media(max-width:900px){.pfull{display:flex;flex-direction:column;gap:10px}}
 
 /* Inbox: header and connection stay put, the e-mail list scrolls inside */
 @media(min-width:901px){
