@@ -1,5 +1,7 @@
 """Request bodies of /assistant."""
+
 from pydantic import BaseModel, Field
+
 from app.services import assistant_service as sv
 
 

@@ -12,9 +12,31 @@ import "@/styles/index.css";
 window.addEventListener("vite:preloadError", (e) => {
   const last = Number(sessionStorage.getItem("reloaded-at") || 0);
   if (Date.now() - last < 10_000) return;
-  e.preventDefault(); sessionStorage.setItem("reloaded-at", String(Date.now())); window.location.reload();
+  e.preventDefault();
+  sessionStorage.setItem("reloaded-at", String(Date.now()));
+  window.location.reload();
 });
 
-const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: (n, e) => { const st = (e as { status?: number }).status; return n < 2 && !(st && st < 500); } } } });
+const qc = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: (n, e) => {
+        const st = (e as { status?: number }).status;
+        return n < 2 && !(st && st < 500);
+      },
+    },
+  },
+});
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><QueryClientProvider client={qc}><BrowserRouter><AuthProvider><App /><Toaster position="bottom-right" richColors closeButton /></AuthProvider></BrowserRouter></QueryClientProvider></React.StrictMode>);
+  <React.StrictMode>
+    <QueryClientProvider client={qc}>
+      <BrowserRouter>
+        <AuthProvider>
+          <App />
+          <Toaster position="bottom-right" richColors closeButton />
+        </AuthProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
+  </React.StrictMode>,
+);

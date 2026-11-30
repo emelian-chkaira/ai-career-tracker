@@ -1,4 +1,5 @@
 """Reading the database for the seed files, and what is already there before importing them."""
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -10,10 +11,27 @@ def company_rows(db: Session, columns: list[str]):
 
 
 def open_job_rows(db: Session):
-    return db.execute(select(Company.name, Job.title, Job.location, Job.city, Job.url, Job.category, Job.domain, Job.job_type, Job.language,
-                             Job.remote, Job.posted_at, func.string_agg(JobSkill.skill, "|"))
-                      .join(Job, Job.company_id == Company.id).outerjoin(JobSkill, JobSkill.job_id == Job.id).where(Job.status == "open")
-                      .group_by(Company.name, Job.id).order_by(Company.name, Job.id)).all()
+    return db.execute(
+        select(
+            Company.name,
+            Job.title,
+            Job.location,
+            Job.city,
+            Job.url,
+            Job.category,
+            Job.domain,
+            Job.job_type,
+            Job.language,
+            Job.remote,
+            Job.posted_at,
+            func.string_agg(JobSkill.skill, "|"),
+        )
+        .join(Job, Job.company_id == Company.id)
+        .outerjoin(JobSkill, JobSkill.job_id == Job.id)
+        .where(Job.status == "open")
+        .group_by(Company.name, Job.id)
+        .order_by(Company.name, Job.id)
+    ).all()
 
 
 def sponsor_rows(db: Session, columns: list[str]):

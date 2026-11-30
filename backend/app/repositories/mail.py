@@ -1,4 +1,5 @@
 """Connected mailboxes, the facts extracted from job e-mails, and the background syncs that find them."""
+
 import uuid
 
 from sqlalchemy import delete, func, select
@@ -24,7 +25,11 @@ def gmail_accounts(db: Session, user_id: uuid.UUID):
 
 
 def gmail_account(db: Session, user_id: uuid.UUID, address: str) -> MailAccount | None:
-    return db.scalar(select(MailAccount).where(MailAccount.user_id == user_id, MailAccount.provider == "gmail", MailAccount.username == address))
+    return db.scalar(
+        select(MailAccount).where(
+            MailAccount.user_id == user_id, MailAccount.provider == "gmail", MailAccount.username == address
+        )
+    )
 
 
 # ------------------------------------------------------------------ extracted e-mails
@@ -33,8 +38,15 @@ def event(db: Session, user_id: uuid.UUID, event_id: int) -> MailEvent | None:
     return e if e and e.user_id == user_id else None
 
 
-def events(db: Session, user_id: uuid.UUID, status: str | None = None, category: str | None = None, text: str | None = None,
-           job_id: int | None = None, limit: int = 500):
+def events(
+    db: Session,
+    user_id: uuid.UUID,
+    status: str | None = None,
+    category: str | None = None,
+    text: str | None = None,
+    job_id: int | None = None,
+    limit: int = 500,
+):
     where = [MailEvent.user_id == user_id]
     if status:
         where.append(MailEvent.status == status)
@@ -54,14 +66,19 @@ def events_by_id(db: Session, user_id: uuid.UUID, ids: list[int]):
 
 def events_for_jobs(db: Session, user_id: uuid.UUID, job_ids: list[int]):
     """E-mails linked to these jobs, dismissed ones left out, newest first."""
-    return db.scalars(select(MailEvent).where(MailEvent.user_id == user_id, MailEvent.job_id.in_(job_ids), MailEvent.status != "dismissed")
-                      .order_by(*_NEWEST))
+    return db.scalars(
+        select(MailEvent)
+        .where(MailEvent.user_id == user_id, MailEvent.job_id.in_(job_ids), MailEvent.status != "dismissed")
+        .order_by(*_NEWEST)
+    )
 
 
 def counts_by(db: Session, user_id: uuid.UUID, field: str) -> dict:
     """How many e-mails per `category` or per `status`."""
     column = getattr(MailEvent, field)
-    return {k: n for k, n in db.execute(select(column, func.count()).where(MailEvent.user_id == user_id).group_by(column))}
+    return {
+        k: n for k, n in db.execute(select(column, func.count()).where(MailEvent.user_id == user_id).group_by(column))
+    }
 
 
 def job_titles(db: Session, ids: list[int]) -> dict:
@@ -78,8 +95,12 @@ def delete_events(db: Session, user_id: uuid.UUID) -> None:
 
 # ------------------------------------------------------------------ syncs
 def syncs(db: Session, user_id: uuid.UUID, limit: int = 20):
-    return db.scalars(select(Task).where(Task.kind == "mail_sync", Task.payload["user_id"].astext == str(user_id))
-                      .order_by(Task.id.desc()).limit(limit)).all()
+    return db.scalars(
+        select(Task)
+        .where(Task.kind == "mail_sync", Task.payload["user_id"].astext == str(user_id))
+        .order_by(Task.id.desc())
+        .limit(limit)
+    ).all()
 
 
 def sync(db: Session, user_id: uuid.UUID, task_id: int) -> Task | None:
@@ -88,8 +109,12 @@ def sync(db: Session, user_id: uuid.UUID, task_id: int) -> Task | None:
 
 
 def recent_for_job(db: Session, user_id: uuid.UUID, job_id: int, limit: int = 6):
-    return db.scalars(select(MailEvent).where(MailEvent.user_id == user_id, MailEvent.job_id == job_id)
-                      .order_by(MailEvent.received_at.desc()).limit(limit)).all()
+    return db.scalars(
+        select(MailEvent)
+        .where(MailEvent.user_id == user_id, MailEvent.job_id == job_id)
+        .order_by(MailEvent.received_at.desc())
+        .limit(limit)
+    ).all()
 
 
 def known_message_ids(db: Session, user_id: uuid.UUID) -> set[str]:

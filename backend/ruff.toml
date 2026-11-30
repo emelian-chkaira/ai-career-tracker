@@ -1,11 +1,19 @@
 # `ruff check` finds mistakes, `ruff format` sets the layout. Both run in CI.
 line-length = 120
-target-version = "py312"
+target-version = "py311" # the oldest Python setup.sh accepts: newer syntax fails the lint
 extend-exclude = ["seed", "data"]
 
 [lint]
 select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501", # `ruff format` wraps what it can; what stays long is text: SQL, prompts, messages, comments
+    "E741", # `l` for a line or a link is common here and clear in context
+]
 
 [lint.flake8-bugbear]
 # FastAPI declares dependencies and parameters as call defaults; that is how it is meant to be used.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.File", "fastapi.Form", "fastapi.Body"]
+
+[lint.per-file-ignores]
+"tests/conftest.py" = ["E402"] # the test database must be configured before the app is imported
+"tests/*" = ["B006"]           # `n=[0]` is a deliberate running counter in test data builders

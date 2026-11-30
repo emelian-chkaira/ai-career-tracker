@@ -1,4 +1,5 @@
 """Request bodies of /account."""
+
 from pydantic import BaseModel
 
 

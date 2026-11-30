@@ -1,4 +1,5 @@
 """Request bodies of /docs."""
+
 from pydantic import BaseModel, Field
 
 

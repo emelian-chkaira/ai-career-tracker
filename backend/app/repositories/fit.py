@@ -1,4 +1,5 @@
 """AI fit scores."""
+
 import uuid
 
 from sqlalchemy import select

@@ -2,6 +2,7 @@
 
 Every response carries `X-Request-ID` (the caller's, if it sent a sensible one), and every log line written while the request
 runs carries the same id, so a report like "it failed, id 3f2a..." leads straight to the traceback."""
+
 import contextvars
 import logging
 import re
@@ -14,7 +15,9 @@ from fastapi.responses import JSONResponse
 request_id: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 log = logging.getLogger("careers")
 _SAFE_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
-_SECRET = re.compile(r"""(?i)\b(password|passwd|token|access_token|refresh_token|api_key|apikey|authorization|secret|code)(["']?\s*[=:]\s*["']?)(?:bearer\s+)?[^\s"',&}]+""")
+_SECRET = re.compile(
+    r"""(?i)\b(password|passwd|token|access_token|refresh_token|api_key|apikey|authorization|secret|code)(["']?\s*[=:]\s*["']?)(?:bearer\s+)?[^\s"',&}]+"""
+)
 SLOW_SECONDS = 2.0
 
 
@@ -52,7 +55,13 @@ async def trace(request: Request, call_next):
             response = await call_next(request)
         except Exception:
             log.exception("unhandled error on %s %s", request.method, request.url.path)
-            response = JSONResponse({"detail": "Something went wrong on our side. Quote the request id if you report it.", "request_id": rid}, status_code=500)
+            response = JSONResponse(
+                {
+                    "detail": "Something went wrong on our side. Quote the request id if you report it.",
+                    "request_id": rid,
+                },
+                status_code=500,
+            )
         took = time.perf_counter() - started
         # only what needs attention: errors and slow answers (uvicorn already logs every request)
         if response.status_code >= 500 or took >= SLOW_SECONDS:

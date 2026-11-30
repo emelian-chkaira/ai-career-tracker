@@ -1,4 +1,5 @@
 """Accounts, their signed-in sessions, and everything stored about one of them."""
+
 import datetime as dt
 import uuid
 
@@ -17,7 +18,7 @@ def newest(db: Session, limit: int = 200):
 
 
 def delete_user(db: Session, user_id: uuid.UUID) -> None:
-    db.execute(delete(User).where(User.id == user_id))          # every user-owned table cascades
+    db.execute(delete(User).where(User.id == user_id))  # every user-owned table cascades
 
 
 def owned_rows(db: Session, model, user_id: uuid.UUID):
@@ -26,9 +27,12 @@ def owned_rows(db: Session, model, user_id: uuid.UUID):
 
 
 def active_tokens(db: Session, user_id: uuid.UUID):
-    now = dt.datetime.now(dt.timezone.utc)
-    return db.scalars(select(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked.is_(False), RefreshToken.expires_at > now)
-                      .order_by(RefreshToken.created_at))
+    now = dt.datetime.now(dt.UTC)
+    return db.scalars(
+        select(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked.is_(False), RefreshToken.expires_at > now)
+        .order_by(RefreshToken.created_at)
+    )
 
 
 def revoke_tokens(db: Session, user_id: uuid.UUID, family: str | None = None) -> None:
@@ -66,7 +70,11 @@ def revoke_family(db: Session, family: uuid.UUID) -> None:
 
 def retire_auth_tokens(db: Session, user_id: uuid.UUID, kind: str, at: dt.datetime) -> None:
     """Mark every unused link of this kind as used: only the newest one works."""
-    db.execute(update(AuthToken).where(AuthToken.user_id == user_id, AuthToken.kind == kind, AuthToken.used_at.is_(None)).values(used_at=at))
+    db.execute(
+        update(AuthToken)
+        .where(AuthToken.user_id == user_id, AuthToken.kind == kind, AuthToken.used_at.is_(None))
+        .values(used_at=at)
+    )
 
 
 def auth_token(db: Session, token_hash: str, kind: str) -> AuthToken | None:

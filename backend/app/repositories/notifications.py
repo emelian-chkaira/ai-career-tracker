@@ -1,4 +1,5 @@
 """In-app notifications."""
+
 import uuid
 
 from sqlalchemy import func, select, update
@@ -32,9 +33,18 @@ def mark_all_read(db: Session, user_id: uuid.UUID) -> None:
 
 
 def follow_up_sent(db: Session, user_id: uuid.UUID, job_id: int, due: str) -> bool:
-    return bool(db.scalar(select(Notification.id).where(Notification.user_id == user_id, Notification.kind == "follow_up",
-                                                        Notification.data["job_id"].astext == str(job_id),
-                                                        Notification.data["due"].astext == due).limit(1)))
+    return bool(
+        db.scalar(
+            select(Notification.id)
+            .where(
+                Notification.user_id == user_id,
+                Notification.kind == "follow_up",
+                Notification.data["job_id"].astext == str(job_id),
+                Notification.data["due"].astext == due,
+            )
+            .limit(1)
+        )
+    )
 
 
 # ------------------------------------------------------------------ e-mails waiting to be sent

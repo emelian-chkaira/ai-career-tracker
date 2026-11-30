@@ -13,7 +13,8 @@ describe("label", () => {
 
 describe("ago", () => {
   it("handles today, yesterday, days, months and years", () => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
     expect(ago("2026-06-15T01:00:00Z")).toBe("today");
     expect(ago("2026-06-14T01:00:00Z")).toBe("yesterday");
     expect(ago("2026-06-05T12:00:00Z")).toBe("10d ago");
@@ -34,7 +35,9 @@ describe("money", () => {
 
 describe("query strings", () => {
   it("drops empty values and repeats arrays", () => {
-    expect(qs({ q: "python", city: ["Utrecht", "Delft"], x: "", y: [], z: null })).toBe("q=python&city=Utrecht&city=Delft");
+    expect(qs({ q: "python", city: ["Utrecht", "Delft"], x: "", y: [], z: null })).toBe(
+      "q=python&city=Utrecht&city=Delft",
+    );
   });
   it("round-trips through parseQs", () => {
     expect(parseQs("q=a&city=x&city=y")).toEqual({ q: "a", city: ["x", "y"] });

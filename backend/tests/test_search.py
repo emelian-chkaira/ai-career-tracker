@@ -1,20 +1,40 @@
 import pytest
-from app.models import Company, Job
-from app.services import ingest_service as ing, search_service as ss
+
+from app.models import Job
+from app.services import ingest_service as ing
+from app.services import search_service as ss
 
 
 @pytest.fixture()
 def seeded(db):
-    a = ing.add_company(db, "Acme Mobile BV"); b = ing.add_company(db, "Globex Data"); db.flush()
-    J = lambda t, loc, d="", **k: dict(title=t, location=loc, url=f"https://x.nl/{abs(hash(t))}", description=d, posted_at=None, **k)
-    ing.store_jobs(db, a, [J("Flutter Developer", "Eindhoven, Netherlands", "Build apps with Flutter and Dart. Remote friendly."),
-                           J("Android Engineer", "Amsterdam, Netherlands", "Kotlin and Jetpack Compose mobile apps"),
-                           J("iOS Developer", "Utrecht, Netherlands", "Swift and SwiftUI. Java is a plus."),
-                           J("Flutter Intern", "Eindhoven, Netherlands", "Internship building Flutter apps", kind="internship")])
-    ing.store_jobs(db, b, [J("Data Engineer", "Rotterdam, Netherlands", "Python, Spark, Airflow and SQL pipelines"),
-                           J("Senior Java Backend Engineer", "Amsterdam, Netherlands", "Java Spring microservices"),
-                           J("Accountant", "Utrecht, Netherlands", "Bookkeeping and tax")])
-    db.commit(); return db
+    a = ing.add_company(db, "Acme Mobile BV")
+    b = ing.add_company(db, "Globex Data")
+    db.flush()
+
+    def J(t, loc, d="", **k):
+        return dict(title=t, location=loc, url=f"https://x.nl/{abs(hash(t))}", description=d, posted_at=None, **k)
+
+    ing.store_jobs(
+        db,
+        a,
+        [
+            J("Flutter Developer", "Eindhoven, Netherlands", "Build apps with Flutter and Dart. Remote friendly."),
+            J("Android Engineer", "Amsterdam, Netherlands", "Kotlin and Jetpack Compose mobile apps"),
+            J("iOS Developer", "Utrecht, Netherlands", "Swift and SwiftUI. Java is a plus."),
+            J("Flutter Intern", "Eindhoven, Netherlands", "Internship building Flutter apps", kind="internship"),
+        ],
+    )
+    ing.store_jobs(
+        db,
+        b,
+        [
+            J("Data Engineer", "Rotterdam, Netherlands", "Python, Spark, Airflow and SQL pipelines"),
+            J("Senior Java Backend Engineer", "Amsterdam, Netherlands", "Java Spring microservices"),
+            J("Accountant", "Utrecht, Netherlands", "Bookkeeping and tax"),
+        ],
+    )
+    db.commit()
+    return db
 
 
 def titles(db, **kw):
@@ -25,7 +45,7 @@ def titles(db, **kw):
 def test_synonyms_flutter_finds_mobile_roles(seeded):
     t = titles(seeded, q="flutter")
     assert "Flutter Developer" in t and "Android Engineer" in t and "iOS Developer" in t and "Accountant" not in t
-    assert t.index("Flutter Developer") < t.index("Android Engineer")                  # direct matches rank first
+    assert t.index("Flutter Developer") < t.index("Android Engineer")  # direct matches rank first
 
 
 def test_phrase_exclusion_and_fields(seeded):
@@ -61,27 +81,42 @@ def test_facets(seeded):
 
 def test_http_search_and_suggest(client, seeded):
     r = client.get("/api/v1/jobs", params={"q": "flutter", "mode": "keyword", "category": ""})
-    d = r.json(); assert r.status_code == 200 and d["total"] >= 3 and d["items"][0]["relevance"] is not None and "<mark>" in (d["items"][0]["snippet"] or "")
+    d = r.json()
+    assert (
+        r.status_code == 200
+        and d["total"] >= 3
+        and d["items"][0]["relevance"] is not None
+        and "<mark>" in (d["items"][0]["snippet"] or "")
+    )
     assert "flutter" in client.get("/api/v1/jobs/suggest", params={"q": "flu"}).json()["skills"]
     assert client.get("/api/v1/jobs", params={"limit": 500}).status_code == 422
 
 
 def test_semantic_mode_finds_by_meaning(seeded):
     from app.workers import embeddings
-    if not embeddings.emb.available(): pytest.skip("embedding model unavailable")
+
+    if not embeddings.emb.available():
+        pytest.skip("embedding model unavailable")
     embeddings.backfill()
     r = ss.run(seeded, ss.SearchParams(q="smartphone application programmer", mode="semantic", category=None))
     t = [seeded.get(Job, i).title for i in r["ids"]]
-    assert t and t[0] in ("Flutter Developer", "Android Engineer", "iOS Developer", "Flutter Intern") and "Accountant" not in t[:3]
+    assert (
+        t
+        and t[0] in ("Flutter Developer", "Android Engineer", "iOS Developer", "Flutter Intern")
+        and "Accountant" not in t[:3]
+    )
 
 
 def test_exact_mode_returns_only_jobs_that_contain_the_word(seeded):
     """Exact = LinkedIn-style: 'flutter' must appear in the posting. Related mode may add iOS/Android roles, exact never does."""
+
     def run(mode):
         r = ss.run(seeded, ss.SearchParams(q="flutter", mode=mode, category=None))
         return [seeded.get(Job, i) for i in r["ids"]]
+
     exact, related = run("exact"), run("keyword")
     assert exact
-    for j in exact: assert "flutter" in f"{j.title} {j.description}".lower(), j.title
+    for j in exact:
+        assert "flutter" in f"{j.title} {j.description}".lower(), j.title
     assert {j.id for j in exact} <= {j.id for j in related}
     assert {j.title for j in related} - {j.title for j in exact}, "related mode should still add synonym roles"

@@ -1,4 +1,5 @@
 """Request bodies of /cv."""
+
 from pydantic import BaseModel, Field
 
 
@@ -22,19 +23,19 @@ class LetterPdfReq(BaseModel):
 class PdfReq(BaseModel):
     latex: str = ""
     cv: dict | None = None
-    mode: str = "auto"            # local | public | auto
-    allow_public: bool = False    # explicit consent: the document is sent to a third-party LaTeX service
+    mode: str = "auto"  # local | public | auto
+    allow_public: bool = False  # explicit consent: the document is sent to a third-party LaTeX service
 
 
 class AiReq(BaseModel):
     cv: dict
     job_id: int
-    consent: bool = False         # explicit: the CV and the posting are sent to Anthropic
+    consent: bool = False  # explicit: the CV and the posting are sent to Anthropic
 
 
 class GapsReq(BaseModel):
     cv: dict
-    target: str = ""              # mobile | software | internship (ignored when job_id is given)
+    target: str = ""  # mobile | software | internship (ignored when job_id is given)
     job_id: int | None = None
 
 

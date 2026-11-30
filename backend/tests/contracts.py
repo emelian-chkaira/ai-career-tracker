@@ -1,20 +1,26 @@
 """Checks each successful answer made through the test client against the shape its route documents."""
+
 import os
 import re
-from functools import lru_cache
+from functools import cache, lru_cache
 
 from fastapi.routing import iter_route_contexts
 from pydantic import TypeAdapter
 from starlette.testclient import TestClient
 
-checked: set[str] = set()          # "METHOD /path" of every operation whose answer was checked in this run
+checked: set[str] = set()  # "METHOD /path" of every operation whose answer was checked in this run
 
 
 @lru_cache(maxsize=1)
 def operations() -> list:
     """The API's operations, fixed paths before ones with parameters (so /me/tailor/auto is not read as a job id)."""
     from app.main import app
-    ops = [c for c in iter_route_contexts(app.routes) if getattr(c, "include_in_schema", False) and getattr(c, "endpoint", None)]
+
+    ops = [
+        c
+        for c in iter_route_contexts(app.routes)
+        if getattr(c, "include_in_schema", False) and getattr(c, "endpoint", None)
+    ]
     return sorted(ops, key=lambda c: c.path.count("{"))
 
 
@@ -27,10 +33,12 @@ def success(route) -> tuple[int, dict | None]:
 
 def documented(route) -> bool:
     status, spec = success(route)
-    return status == 204 or route.response_model is not None or bool(spec and (spec.get("model") or spec.get("content")))
+    return (
+        status == 204 or route.response_model is not None or bool(spec and (spec.get("model") or spec.get("content")))
+    )
 
 
-@lru_cache(maxsize=None)
+@cache
 def _adapter(model) -> TypeAdapter:
     return TypeAdapter(model)
 

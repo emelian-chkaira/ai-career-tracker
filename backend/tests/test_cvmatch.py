@@ -1,8 +1,20 @@
 from app.crawler import scoring
 from app.services import cvmatch
 
-CV = {"summary": "Flutter mobile engineer, five years in Dart, BLoC, Firebase, REST APIs.", "skills": ["Flutter", "Dart", "Firebase", "Python", "FastAPI"],
-      "experience": [{"title": "Mobile Application Developer", "date": "Jan 2021 – Present", "desc": "", "tech": "Flutter", "bullets": ["Shipped Flutter apps to Google Play"]}], "languages": ["Arabic", "English"]}
+CV = {
+    "summary": "Flutter mobile engineer, five years in Dart, BLoC, Firebase, REST APIs.",
+    "skills": ["Flutter", "Dart", "Firebase", "Python", "FastAPI"],
+    "experience": [
+        {
+            "title": "Mobile Application Developer",
+            "date": "Jan 2021 – Present",
+            "desc": "",
+            "tech": "Flutter",
+            "bullets": ["Shipped Flutter apps to Google Play"],
+        }
+    ],
+    "languages": ["Arabic", "English"],
+}
 
 
 def fit(title, desc, lang="english_ok", jt="job"):

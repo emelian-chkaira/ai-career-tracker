@@ -1,5 +1,7 @@
 """Request bodies of /track."""
+
 import datetime as dt
+
 from pydantic import BaseModel, Field
 
 

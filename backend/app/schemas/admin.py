@@ -1,4 +1,5 @@
 """Request bodies of /admin."""
+
 from pydantic import BaseModel
 
 
@@ -32,11 +33,11 @@ class PerfIn(BaseModel):
 
 
 class PolicyIn(BaseModel):
-    countries: list[str] | None = None            # ISO codes to store jobs for; None = keep the current list
+    countries: list[str] | None = None  # ISO codes to store jobs for; None = keep the current list
     keep_remote: bool | None = None
     keep_domains: list[str] = []
     keep_sectors: list[str] | None = None
-    fields_mode: str | None = None                 # auto (from accounts' profiles and CVs) | manual | all
+    fields_mode: str | None = None  # auto (from accounts' profiles and CVs) | manual | all
     max_job_age_days: int = 0
     delete_expired_after_days: int = 0
 
@@ -54,9 +55,9 @@ class BulkCompanies(BaseModel):
 
 
 class JobBulk(BaseModel):
-    action: str                                   # delete | expire | reopen
-    ids: list[int] = []                           # explicit selection ...
-    all_matching: bool = False                    # ... or everything the filters below match
+    action: str  # delete | expire | reopen
+    ids: list[int] = []  # explicit selection ...
+    all_matching: bool = False  # ... or everything the filters below match
     q: str | None = None
     status: str | None = None
     domain: str | None = None

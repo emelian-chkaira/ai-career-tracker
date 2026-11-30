@@ -1,20 +1,26 @@
 """Backfill/refresh embeddings for jobs that do not have one yet."""
+
 from app.core.db import SessionLocal
 from app.repositories import jobs as jobs_repo
 from app.services import embedding_service as emb
 
 
 def backfill(batch: int = 64, limit: int | None = None) -> int:
-    if not emb.available(): return 0
+    if not emb.available():
+        return 0
     done = 0
     while True:
         with SessionLocal() as db:
             rows = jobs_repo.without_embedding(db, batch)
-            if not rows: break
+            if not rows:
+                break
             vecs = emb.embed([emb.job_text(j.title, cname, j.location, j.description) for j, cname in rows])
-            for (j, _), v in zip(rows, vecs): j.embedding = v
-            db.commit(); done += len(rows)
-        if limit and done >= limit: break
+            for (j, _), v in zip(rows, vecs, strict=True):
+                j.embedding = v
+            db.commit()
+            done += len(rows)
+        if limit and done >= limit:
+            break
     return done
 
 

@@ -1,4 +1,5 @@
 """Request bodies of /fit."""
+
 from pydantic import BaseModel, Field
 
 
@@ -7,13 +8,13 @@ class CvIn(BaseModel):
 
 
 class DraftIn(BaseModel):
-    draft: dict                       # {cv, latex, source, template, paper}
+    draft: dict  # {cv, latex, source, template, paper}
 
 
 class ScoreOne(BaseModel):
     consent: bool = False
     force: bool = False
-    cv_id: int | None = None      # a CV of the CV Studio library; none = the default one
+    cv_id: int | None = None  # a CV of the CV Studio library; none = the default one
 
 
 class ScoreMany(BaseModel):

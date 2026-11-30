@@ -1,4 +1,5 @@
 """Request bodies of /cv_chat."""
+
 from pydantic import BaseModel, Field
 
 

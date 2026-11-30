@@ -1,4 +1,5 @@
 """The queries only the worker, the command line and housekeeping use: the API tests never reach them."""
+
 import datetime as dt
 import uuid
 
@@ -6,7 +7,9 @@ from app.models import Job, JobTask, Sponsor, Task, User
 from app.repositories import crawl, crawl_stats, kv, maintenance, queue, search, seed, sponsors, tracking
 from app.services import ingest_service as ing
 
-NOW = lambda: dt.datetime.now(dt.timezone.utc)
+
+def NOW():
+    return dt.datetime.now(dt.UTC)
 
 
 def _job(title, url, **extra):
@@ -18,8 +21,19 @@ def _two_employers(db):
     b = ing.add_company(db, "Beta Labs", "https://beta.nl")
     a.ats, a.ats_slug = "greenhouse", "alpha"
     db.flush()
-    ing.store_jobs(db, a, [_job("Python Developer", "https://alpha.nl/py", posted_at=dt.date.today() - dt.timedelta(days=9)),
-                           _job("Backend Intern", "https://alpha.nl/intern", posted_at=dt.date.today() - dt.timedelta(days=2), kind="internship")])
+    ing.store_jobs(
+        db,
+        a,
+        [
+            _job("Python Developer", "https://alpha.nl/py", posted_at=dt.date.today() - dt.timedelta(days=9)),
+            _job(
+                "Backend Intern",
+                "https://alpha.nl/intern",
+                posted_at=dt.date.today() - dt.timedelta(days=2),
+                kind="internship",
+            ),
+        ],
+    )
     db.commit()
     return a, b
 
@@ -35,11 +49,11 @@ def test_which_employers_to_read(db):
     assert set(crawl.ids_missing_logo_or_text(db)) == {a.id, b.id}
     assert crawl.ids_least_recently_read(db) == [a.id, b.id]
     assert dict(list(crawl.last_scans(db)))[a.id] is None
-    assert crawl.ids_for_student_pages(db) == [a.id, b.id]                   # the one with open jobs first
+    assert crawl.ids_for_student_pages(db) == [a.id, b.id]  # the one with open jobs first
     assert crawl.due_ids(db, NOW(), [], 1, 5) == [a.id]
     assert crawl.due_ids(db, NOW(), [a.id], 1, 5) == []
-    assert crawl.claim(db, [a.id, b.id], 15) == {a.id}                       # b is not due yet
-    assert crawl.claim(db, [a.id], 15) == set()                              # already claimed
+    assert crawl.claim(db, [a.id, b.id], 15) == {a.id}  # b is not due yet
+    assert crawl.claim(db, [a.id], 15) == set()  # already claimed
     db.commit()
 
 
@@ -77,16 +91,17 @@ def test_seed_export_rows(db):
         assert [r[0] for r in seed.sponsor_rows(db, ["name"])] == ["Zeta B.V."]
         assert sponsors.by_kvk(db, "123").name == "Zeta B.V."
         assert sponsors.by_name(db, "zeta").name == "Zeta B.V."
-        assert sponsors.by_name_prefix(db, "zeta") is None                   # needs a word after the brand
+        assert sponsors.by_name_prefix(db, "zeta") is None  # needs a word after the brand
         assert [s.name for s in sponsors.name_contains(db, "et")] == ["Zeta B.V."]
     finally:
-        sponsors.clear(db)                                                   # not truncated between tests
+        sponsors.clear(db)  # not truncated between tests
         db.commit()
     assert sponsors.empty(db)
 
 
 def test_heartbeats_and_interrupted_tasks(db):
     from app.models import KV
+
     db.add_all([KV(k="test-beat:old", v='{"at": 10}'), KV(k="test-beat:new", v='{"at": 1000}')])
     sync, scan = Task(kind="mail_sync", status="running"), Task(kind="scan_all", status="running")
     db.add_all([sync, scan])
@@ -97,7 +112,9 @@ def test_heartbeats_and_interrupted_tasks(db):
     assert db.get(KV, "test-beat:old", populate_existing=True) is None
     assert db.get(KV, "test-beat:new") is not None
     assert db.get(Task, sync.id, populate_existing=True).status == "failed"
-    assert db.get(Task, scan.id, populate_existing=True).status == "running"      # the worker's task is not the API's to fail
+    assert (
+        db.get(Task, scan.id, populate_existing=True).status == "running"
+    )  # the worker's task is not the API's to fail
     kv.delete_key(db, "test-beat:new")
     db.commit()
 
@@ -106,7 +123,9 @@ def test_open_task_count(db, make_user):
     make_user()
     _two_employers(db)
     uid, jid = db.query(User).one().id, db.query(Job).first().id
-    db.add_all([JobTask(user_id=uid, job_id=jid, title="Call"), JobTask(user_id=uid, job_id=jid, title="Done", done_at=NOW())])
+    db.add_all(
+        [JobTask(user_id=uid, job_id=jid, title="Call"), JobTask(user_id=uid, job_id=jid, title="Done", done_at=NOW())]
+    )
     db.commit()
     assert tracking.open_task_count(db, uid) == 1
     assert tracking.open_task_count(db, uuid.uuid4()) == 0

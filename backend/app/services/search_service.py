@@ -11,13 +11,17 @@ Query language (all optional, combinable with the structured filters):
     -java  or  -"sales"        exclude
     title:react company:adyen location:utrecht skill:docker      field operators
 """
-import re, time, math
+
+import re
+import time
+
 from sqlalchemy.orm import Session
+
 from app.crawler import search as onto
 from app.repositories import search as repo
-from app.schemas.search import Mode, SearchParams, Sort                     # noqa: F401 (the search vocabulary, for callers)
-from . import embedding_service, geo
+from app.schemas.search import Mode, SearchParams, Sort  # noqa: F401 (the search vocabulary, for callers)
 
+from . import embedding_service, geo
 
 FIELD_RE = re.compile(r'\b(title|company|location|skill):("[^"]+"|\S+)', re.I)
 PHRASE_RE = re.compile(r'"([^"]+)"')
@@ -41,7 +45,8 @@ def _near(p: SearchParams) -> list[str] | None:
 
 
 def _semantic(db: Session, p: SearchParams, near, pq: dict, qtext: str, min_sim=0.6):
-    if not embedding_service.available() or not qtext.strip(): return []
+    if not embedding_service.available() or not qtext.strip():
+        return []
     rows = repo.semantic_candidates(db, p, near, pq, str(embedding_service.embed_query(qtext)))
     return [r for r in rows if r["sim"] >= min_sim]
 
@@ -58,12 +63,20 @@ def run(db: Session, p: SearchParams) -> dict:
     qtext = pq["text"] or " ".join(pq["phrases"])
     groups = onto.parse(qtext) if qtext else []
     exact = p.mode == "exact"
-    if exact:                                            # only the words you typed (plain plural stem allowed): no synonyms, no related roles, no typo tolerance, no embeddings
-        groups = [dict(g, strong=[t for t in g["strong"] if t == g["label"] or t == onto._stem(g["label"])], related=[]) for g in groups]
+    if exact:  # only the words you typed (plain plural stem allowed): no synonyms, no related roles, no typo tolerance, no embeddings
+        groups = [
+            dict(g, strong=[t for t in g["strong"] if t == g["label"] or t == onto._stem(g["label"])], related=[])
+            for g in groups
+        ]
     has_terms = bool(groups)
-    info = {"groups": [g["label"] for g in groups], "mode": p.mode, "semantic": False, "operators": {"phrases": pq["phrases"], "exclude": pq["excl"], "fields": pq["fields"]}}
+    info = {
+        "groups": [g["label"] for g in groups],
+        "mode": p.mode,
+        "semantic": False,
+        "operators": {"phrases": pq["phrases"], "exclude": pq["excl"], "fields": pq["fields"]},
+    }
     relevance, matched = {}, {}
-    if not has_terms:                                    # browse / operator-only
+    if not has_terms:  # browse / operator-only
         ids = repo.browse_ids(db, p, _near(p), pq, sort if sort in repo.ORDERS else "newest")
         info["took_ms"] = round((time.time() - t0) * 1000)
         return {"ids": list(ids), "relevance": relevance, "matched": matched, "info": info, "sort": sort}
@@ -71,28 +84,37 @@ def run(db: Session, p: SearchParams) -> dict:
     kw_scores: dict[int, float] = {}
     if p.mode in ("hybrid", "keyword", "exact"):
         for r in repo.keyword_candidates(db, p, _near(p), pq, groups, fuzzy=not exact):
-            if exact:                                    # every typed word must really appear (generic ones like "developer" may be missing)
+            if exact:  # every typed word must really appear (generic ones like "developer" may be missing)
                 hay = f"{r['title']} {r['company']} {r['location']} {r['description']}".lower()
-                if not all(any(onto._hit(t, hay) for t in g["strong"]) for g in groups if not g["generic"]): continue
-            s, why = onto.score(groups, r["title"] or "", r["company"] or "", r["location"] or "", r["description"] or "")
-            if s >= 25: kw_scores[r["id"]] = s + float(r["kw"] or 0); relevance[r["id"]] = s; matched[r["id"]] = why
+                if not all(any(onto._hit(t, hay) for t in g["strong"]) for g in groups if not g["generic"]):
+                    continue
+            s, why = onto.score(
+                groups, r["title"] or "", r["company"] or "", r["location"] or "", r["description"] or ""
+            )
+            if s >= 25:
+                kw_scores[r["id"]] = s + float(r["kw"] or 0)
+                relevance[r["id"]] = s
+                matched[r["id"]] = why
     sem_sim: dict[int, float] = {}
     if p.mode in ("hybrid", "semantic"):
         sem = _semantic(db, p, _near(p), pq, qtext)
         info["semantic"] = bool(sem) or embedding_service.available()
         sem_sim = {r["id"]: float(r["sim"]) for r in sem}
         for i, sim in sem_sim.items():
-            if i not in relevance:                       # found only by meaning, not by words
-                relevance[i] = round(min(100, max(0, (sim - 0.5) / 0.4 * 100))); matched[i] = ["similar meaning"]
-            elif relevance[i] < 100: relevance[i] = min(100, relevance[i] + 8)
+            if i not in relevance:  # found only by meaning, not by words
+                relevance[i] = round(min(100, max(0, (sim - 0.5) / 0.4 * 100)))
+                matched[i] = ["similar meaning"]
+            elif relevance[i] < 100:
+                relevance[i] = min(100, relevance[i] + 8)
     k = 60
     kw_rank = {i: n for n, i in enumerate(sorted(kw_scores, key=lambda x: -kw_scores[x]))}
     sem_rank = {i: n for n, i in enumerate(sorted(sem_sim, key=lambda x: -sem_sim[x]))}
-    fused = {i: (1 / (k + kw_rank[i]) if i in kw_rank else 0) + (1 / (k + sem_rank[i]) if i in sem_rank else 0) for i in set(kw_rank) | set(sem_rank)}
+    fused = {
+        i: (1 / (k + kw_rank[i]) if i in kw_rank else 0) + (1 / (k + sem_rank[i]) if i in sem_rank else 0)
+        for i in set(kw_rank) | set(sem_rank)
+    }
     ids = sorted(fused, key=lambda i: -fused[i])
-    if sort in repo.ORDERS and ids:                      # explicit date/salary order among the matches
+    if sort in repo.ORDERS and ids:  # explicit date/salary order among the matches
         ids = repo.ordered_ids(db, ids, sort)
     info["took_ms"] = round((time.time() - t0) * 1000)
     return {"ids": ids, "relevance": relevance, "matched": matched, "info": info, "sort": sort}
-
-

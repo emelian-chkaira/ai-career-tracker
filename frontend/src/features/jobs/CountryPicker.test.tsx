@@ -2,7 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CountryPicker, orderCountries } from "./CountryPicker";
 
-const all = [{ code: "NL", name: "Netherlands", jobs: 900 }, { code: "DE", name: "Germany", jobs: 300 }, { code: "BE", name: "Belgium", jobs: 50 }, { code: "FR", name: "France", jobs: 0 }];
+const all = [
+  { code: "NL", name: "Netherlands", jobs: 900 },
+  { code: "DE", name: "Germany", jobs: 300 },
+  { code: "BE", name: "Belgium", jobs: 50 },
+  { code: "FR", name: "France", jobs: 0 },
+];
 
 describe("country picker", () => {
   it("lists chosen countries first, then the busiest, and hides empty ones", () => {

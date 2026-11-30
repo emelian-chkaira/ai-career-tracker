@@ -1,12 +1,14 @@
 """CV Studio library: several CVs and cover letters per account."""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+
 from app.core.db import get_db
 from app.core.deps import current_user
 from app.models import User
-from app.usecases import docs as uc
 from app.schemas.docs import DocIn, DocPatch
 from app.schemas.responses import DocFull, DocMeta, Library, doc
+from app.usecases import docs as uc
 
 router = APIRouter(prefix="/me/docs", tags=["cv-library"])
 
@@ -31,7 +33,9 @@ def save(doc_id: int, body: DocPatch, user: User = Depends(current_user), db: Se
     return uc.save(doc_id=doc_id, body=body, user=user, db=db)
 
 
-@router.post("/{doc_id}/default", summary="Use this CV for AI scoring when no CV is chosen for a job", responses=doc(DocMeta))
+@router.post(
+    "/{doc_id}/default", summary="Use this CV for AI scoring when no CV is chosen for a job", responses=doc(DocMeta)
+)
 def make_default(doc_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return uc.make_default(doc_id=doc_id, user=user, db=db)
 

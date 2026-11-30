@@ -1,12 +1,14 @@
 """Reactive Resume integration: connect with an API key, list and import resumes, push the CV, fetch its PDF."""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+
 from app.core.db import get_db
 from app.core.deps import current_user
 from app.models import User
-from app.usecases import rr as uc
-from app.schemas.rr import ConnIn, PushIn
 from app.schemas.responses import RrConnected, RrImported, RrPdf, RrPushed, RrResume, RrStatus, doc
+from app.schemas.rr import ConnIn, PushIn
+from app.usecases import rr as uc
 
 router = APIRouter(prefix="/me/rr", tags=["reactive-resume"])
 
@@ -36,7 +38,12 @@ def import_resume(resume_id: str, db: Session = Depends(get_db), user: User = De
     return uc.import_resume(resume_id=resume_id, db=db, user=user)
 
 
-@router.post("/push", status_code=201, summary="Create a new resume in Reactive Resume from this CV", responses=doc(RrPushed, 201))
+@router.post(
+    "/push",
+    status_code=201,
+    summary="Create a new resume in Reactive Resume from this CV",
+    responses=doc(RrPushed, 201),
+)
 def push(body: PushIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.push(body=body, db=db, user=user)
 

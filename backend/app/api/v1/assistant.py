@@ -1,12 +1,14 @@
 """Per-job assistant chat."""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+
 from app.core.db import get_db
 from app.core.deps import current_user
 from app.models import User
-from app.usecases import assistant as uc
 from app.schemas.assistant import AskIn
 from app.schemas.responses import ChatLog, Exchange, doc
+from app.usecases import assistant as uc
 
 router = APIRouter(prefix="/me/assistant", tags=["assistant"])
 

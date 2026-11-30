@@ -2,5 +2,6 @@
 import { api } from "@/shared/api/client";
 import type { PipeJob } from "./pipeline";
 
-export const getEmailMessage = (id: number) => api.get<{ subject?: string; sender?: string; body: string }>(`/mail/events/${id}/message`);
+export const getEmailMessage = (id: number) =>
+  api.get<{ subject?: string; sender?: string; body: string }>(`/mail/events/${id}/message`);
 export const getPipeline = () => api.get<{ stages: string[]; items: PipeJob[] }>("/me/pipeline");

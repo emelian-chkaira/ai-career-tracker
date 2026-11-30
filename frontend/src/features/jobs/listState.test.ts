@@ -10,7 +10,8 @@ describe("remembered filters", () => {
     expect(savedFilters(true)).toBe("country=NL&days=7");
   });
   it("stay cleared once cleared", () => {
-    saveFilters("country=NL", false); saveFilters("", false);
+    saveFilters("country=NL", false);
+    saveFilters("", false);
     expect(savedFilters(false)).toBe("");
   });
 });
@@ -18,7 +19,8 @@ describe("remembered filters", () => {
 describe("remembered place in the list", () => {
   it("belongs to one list and one search", () => {
     const view = viewKey("country=NL&page=2", true);
-    savePosition("jobs", view, { top: 900 }); savePosition("jobs", view, { open: 7 });
+    savePosition("jobs", view, { top: 900 });
+    savePosition("jobs", view, { open: 7 });
     expect(readPosition("jobs", viewKey("country=NL", true))).toMatchObject({ top: 900, open: 7 });
     expect(readPosition("jobs", viewKey("country=DE", true))).toBeNull();
     expect(readPosition("internships", view)).toBeNull();

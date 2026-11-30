@@ -1,4 +1,5 @@
 """What the crawler reads and writes: employers to visit and the postings already stored for them."""
+
 from sqlalchemy import exists, func, select, text
 from sqlalchemy.orm import Session
 
@@ -6,7 +7,9 @@ from app.models import Company, Job
 
 _STUDENT_TYPES = ("internship", "traineeship")
 _READABLE = (Company.website.is_not(None)) | (Company.ats_slug.is_not(None))
-_NOT_BOARD = Company.ats.is_(None) | ~Company.ats.like("board:%")      # board-level sources are scanned per board, never per company
+_NOT_BOARD = Company.ats.is_(None) | ~Company.ats.like(
+    "board:%"
+)  # board-level sources are scanned per board, never per company
 
 
 # ------------------------------------------------------------------ finding employers
@@ -53,7 +56,13 @@ def ids_with_job_system(db: Session, ids: list[int]) -> set[int]:
 
 
 def ids_missing_logo_or_text(db: Session) -> list[int]:
-    return list(db.scalars(select(Company.id).where(Company.website.is_not(None), (Company.logo.is_(None)) | (Company.description.is_(None)))))
+    return list(
+        db.scalars(
+            select(Company.id).where(
+                Company.website.is_not(None), (Company.logo.is_(None)) | (Company.description.is_(None))
+            )
+        )
+    )
 
 
 def ids_least_recently_read(db: Session, limit: int = 2000) -> list[int]:
@@ -66,8 +75,13 @@ def last_scans(db: Session):
 
 def ids_for_student_pages(db: Session) -> list[int]:
     """Employers with a website, the ones with open jobs first."""
-    return list(db.execute(select(Company.id).where(Company.website.is_not(None), ~Company.ats.like("board:%") | Company.ats.is_(None))
-                           .order_by(Company.id.in_(select(Job.company_id).where(Job.status == "open")).desc(), Company.id)).scalars())
+    return list(
+        db.execute(
+            select(Company.id)
+            .where(Company.website.is_not(None), ~Company.ats.like("board:%") | Company.ats.is_(None))
+            .order_by(Company.id.in_(select(Job.company_id).where(Job.status == "open")).desc(), Company.id)
+        ).scalars()
+    )
 
 
 def due_ids(db: Session, now, skip: list[int], fresh_limit: int, total: int) -> list[int]:
@@ -77,16 +91,25 @@ def due_ids(db: Session, now, skip: list[int], fresh_limit: int, total: int) -> 
     if skip:
         q = q.where(Company.id.not_in(skip))
     fresh = list(db.scalars(q.where(Company.last_scan.is_(None)).order_by(Company.id.desc()).limit(fresh_limit)))
-    rest = list(db.scalars(q.where(Company.id.not_in(fresh or [-1]))
-                           .order_by(has_open.desc(), Company.ats_slug.is_(None), Company.next_scan.asc().nullsfirst()).limit(total - len(fresh))))
+    rest = list(
+        db.scalars(
+            q.where(Company.id.not_in(fresh or [-1]))
+            .order_by(has_open.desc(), Company.ats_slug.is_(None), Company.next_scan.asc().nullsfirst())
+            .limit(total - len(fresh))
+        )
+    )
     return fresh + rest
 
 
 def claim(db: Session, ids: list[int], minutes: int) -> set[int]:
     """Push the next visit back for the ones still due and not claimed by another worker; returns those."""
-    return set(db.scalars(text("""UPDATE companies SET next_scan = now() + make_interval(mins => :m) WHERE id IN (
+    return set(
+        db.scalars(
+            text("""UPDATE companies SET next_scan = now() + make_interval(mins => :m) WHERE id IN (
         SELECT id FROM companies WHERE id = ANY(:ids) AND (next_scan IS NULL OR next_scan <= now()) FOR UPDATE SKIP LOCKED) RETURNING id"""),
-                          {"ids": ids, "m": minutes}))
+            {"ids": ids, "m": minutes},
+        )
+    )
 
 
 # ------------------------------------------------------------------ postings of one employer
@@ -103,7 +126,11 @@ def job_urls(db: Session, company_id: int) -> set[str]:
 
 
 def student_job_urls(db: Session, company_id: int) -> set[str]:
-    return set(db.scalars(select(Job.url).where(Job.company_id == company_id, Job.status == "open", Job.job_type.in_(_STUDENT_TYPES))))
+    return set(
+        db.scalars(
+            select(Job.url).where(Job.company_id == company_id, Job.status == "open", Job.job_type.in_(_STUDENT_TYPES))
+        )
+    )
 
 
 def open_role_keys(db: Session, company_id: int) -> set[str]:
@@ -111,7 +138,12 @@ def open_role_keys(db: Session, company_id: int) -> set[str]:
 
 
 def same_role(db: Session, company_id: int, role_key: str) -> Job | None:
-    return db.scalar(select(Job).where(Job.company_id == company_id, Job.dedupe_key == role_key, Job.status == "open").order_by(Job.id).limit(1))
+    return db.scalar(
+        select(Job)
+        .where(Job.company_id == company_id, Job.dedupe_key == role_key, Job.status == "open")
+        .order_by(Job.id)
+        .limit(1)
+    )
 
 
 def count_tech(db: Session, company_id: int) -> int:
@@ -119,13 +151,17 @@ def count_tech(db: Session, company_id: int) -> int:
 
 
 def count_student_jobs(db: Session, company_id: int) -> int:
-    return db.scalar(select(func.count()).select_from(Job).where(Job.company_id == company_id, Job.job_type.in_(_STUDENT_TYPES)))
+    return db.scalar(
+        select(func.count()).select_from(Job).where(Job.company_id == company_id, Job.job_type.in_(_STUDENT_TYPES))
+    )
 
 
 # ------------------------------------------------------------------ postings across employers
 def undated_ids(db: Session, company_id: int | None, limit: int) -> list[int]:
     """Open postings with no date whose own page has not been read yet, newest first."""
-    q = select(Job.id).where(Job.status == "open", Job.source == "company-site", Job.posted_at.is_(None), Job.date_checked_at.is_(None))
+    q = select(Job.id).where(
+        Job.status == "open", Job.source == "company-site", Job.posted_at.is_(None), Job.date_checked_at.is_(None)
+    )
     if company_id:
         q = q.where(Job.company_id == company_id)
     return list(db.scalars(q.order_by(Job.id.desc()).limit(limit)))

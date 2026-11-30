@@ -2,6 +2,7 @@
 
 They describe the endpoints in the OpenAPI document (/api/docs). They are attached with `responses=`, so they do not re-write
 what is sent; `tests/test_response_contracts.py` checks real answers against them, so they cannot drift."""
+
 import datetime as dt
 
 from pydantic import BaseModel, ConfigDict
@@ -217,6 +218,7 @@ class JobRef(Out):
 
 class Progress(Out):
     """A background job of yours (fit scoring, mail sync) and how far it is."""
+
     id: int
     status: str
     progress: dict | None
@@ -445,6 +447,7 @@ class ExportedAccount(Out):
 
 class AccountExport(Out):
     """Everything stored about you; each list holds the rows of one table."""
+
     exported_at: dt.datetime
     account: ExportedAccount
     cv: dict | None
@@ -559,9 +562,9 @@ class TailorPreview(Out):
     text: str
     html: str
     ai: bool
-    latex: str | None = None                      # only when you sent your own LaTeX
+    latex: str | None = None  # only when you sent your own LaTeX
     changes: list | None = None
-    pdf_b64: str | None = None                    # only with compile=true
+    pdf_b64: str | None = None  # only with compile=true
     pdf_error: str | None = None
 
 
@@ -675,6 +678,7 @@ class CoachApplied(Out):
 
 class CvChatReply(Out):
     """Chat about a CV returns `cv` and `changes`; chat about a cover letter returns `letter`."""
+
     reply: str
     cv: dict | None = None
     changes: list[Edit] | None = None

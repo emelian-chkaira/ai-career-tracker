@@ -1,25 +1,40 @@
 """Job alerts: saved searches -> in-app notification + queued e-mail digest."""
-import datetime as dt, html
+
+import datetime as dt
+import html
+
 from sqlalchemy.orm import Session
+
 from app.core.config import settings
-from app.models import SavedSearch, Notification, EmailOutbox, User, Job
-from app.repositories import jobs as jobs_repo, notifications as notifications_repo, saved_searches as searches_repo
-from . import search_service as ss, jobs_service
+from app.models import EmailOutbox, Job, Notification, SavedSearch, User
+from app.repositories import jobs as jobs_repo
+from app.repositories import notifications as notifications_repo
+from app.repositories import saved_searches as searches_repo
+
+from . import jobs_service
+from . import search_service as ss
 
 FREQ = {"instant": dt.timedelta(minutes=15), "daily": dt.timedelta(hours=23), "weekly": dt.timedelta(days=6, hours=20)}
-now = lambda: dt.datetime.now(dt.timezone.utc)
+
+
+def now():
+    return dt.datetime.now(dt.UTC)
 
 
 def _params(s: SavedSearch) -> ss.SearchParams:
     raw = dict(s.params or {})
-    if "scope" not in raw and not raw.get("sector") and not raw.get("category"): raw["sector"] = ["tech"]      # saved before sectors existed: they meant tech
+    if "scope" not in raw and not raw.get("sector") and not raw.get("category"):
+        raw["sector"] = ["tech"]  # saved before sectors existed: they meant tech
     return ss.SearchParams(**{**raw, "page": 1, "limit": 100})
 
 
 def new_matches(db: Session, s: SavedSearch, since: dt.datetime) -> list[Job]:
-    p, _ = jobs_service.personalize(_params(s), db.get(User, s.user_id))          # "my feed" alerts follow the owner's profile as it is now
+    p, _ = jobs_service.personalize(
+        _params(s), db.get(User, s.user_id)
+    )  # "my feed" alerts follow the owner's profile as it is now
     ids = ss.run(db, p)["ids"]
-    if not ids: return []
+    if not ids:
+        return []
     new_ids = jobs_repo.first_seen_after(db, ids, since)
     return list(jobs_repo.by_ids_with_company(db, new_ids[:30])) if new_ids else []
 
@@ -27,9 +42,19 @@ def new_matches(db: Session, s: SavedSearch, since: dt.datetime) -> list[Job]:
 def _email(user: User, s: SavedSearch, jobs: list[Job]) -> tuple[str, str, str]:
     base = settings.public_url.rstrip("/")
     subject = f"{len(jobs)} new job{'s' if len(jobs) != 1 else ''} for “{s.name}”"
-    lines = [f"- {j.title} — {j.company.name}{' (' + j.city + ')' if j.city else ''}\n  {base}/jobs/{j.id}" for j in jobs[:10]]
-    text_body = f"Hi {user.name or 'there'},\n\nNew matches for your saved search “{s.name}”:\n\n" + "\n".join(lines) + f"\n\nManage alerts: {base}/alerts\n"
-    items = "".join(f'<li><a href="{base}/jobs/{j.id}"><b>{html.escape(j.title)}</b></a> — {html.escape(j.company.name)}{" · " + html.escape(j.city) if j.city else ""}</li>' for j in jobs[:10])
+    lines = [
+        f"- {j.title} — {j.company.name}{' (' + j.city + ')' if j.city else ''}\n  {base}/jobs/{j.id}"
+        for j in jobs[:10]
+    ]
+    text_body = (
+        f"Hi {user.name or 'there'},\n\nNew matches for your saved search “{s.name}”:\n\n"
+        + "\n".join(lines)
+        + f"\n\nManage alerts: {base}/alerts\n"
+    )
+    items = "".join(
+        f'<li><a href="{base}/jobs/{j.id}"><b>{html.escape(j.title)}</b></a> — {html.escape(j.company.name)}{" · " + html.escape(j.city) if j.city else ""}</li>'
+        for j in jobs[:10]
+    )
     html_body = f'<p>Hi {html.escape(user.name or "there")},</p><p>New matches for <b>{html.escape(s.name)}</b>:</p><ul>{items}</ul><p><a href="{base}/alerts">Manage your alerts</a></p>'
     return subject, text_body, html_body
 
@@ -38,15 +63,26 @@ def run_due(db: Session) -> int:
     """Called by the worker every few minutes. Returns the number of alerts created."""
     made = 0
     for s in searches_repo.with_alerts(db):
-        gap = FREQ.get(s.alert_frequency, FREQ["daily"]); last = s.last_run_at or s.created_at
-        if now() - last < gap: continue
+        gap = FREQ.get(s.alert_frequency, FREQ["daily"])
+        last = s.last_run_at or s.created_at
+        if now() - last < gap:
+            continue
         jobs = new_matches(db, s, last)
         s.last_run_at = now()
         if jobs:
             user = db.get(User, s.user_id)
             subject, tb, hb = _email(user, s, jobs)
-            db.add(Notification(user_id=user.id, kind="alert", title=subject, body=", ".join(j.title for j in jobs[:3]), data={"saved_search_id": s.id, "job_ids": [j.id for j in jobs]}))
-            if s.channel_email: db.add(EmailOutbox(to_email=user.email, subject=subject, body_text=tb, body_html=hb))
+            db.add(
+                Notification(
+                    user_id=user.id,
+                    kind="alert",
+                    title=subject,
+                    body=", ".join(j.title for j in jobs[:3]),
+                    data={"saved_search_id": s.id, "job_ids": [j.id for j in jobs]},
+                )
+            )
+            if s.channel_email:
+                db.add(EmailOutbox(to_email=user.email, subject=subject, body_text=tb, body_html=hb))
             made += 1
         db.commit()
     return made
@@ -55,18 +91,32 @@ def run_due(db: Session) -> int:
 def send_outbox(db: Session, limit: int = 50) -> int:
     import smtplib
     from email.message import EmailMessage
+
     sent = 0
     for m in notifications_repo.pending_outbox(db, limit):
-        if not settings.smtp_host: m.status, m.error = "skipped", "SMTP not configured"; continue
+        if not settings.smtp_host:
+            m.status, m.error = "skipped", "SMTP not configured"
+            continue
         try:
-            msg = EmailMessage(); msg["From"], msg["To"], msg["Subject"] = settings.mail_from, m.to_email, m.subject
+            msg = EmailMessage()
+            msg["From"], msg["To"], msg["Subject"] = settings.mail_from, m.to_email, m.subject
             msg.set_content(m.body_text)
-            if m.body_html: msg.add_alternative(m.body_html, subtype="html")
+            if m.body_html:
+                msg.add_alternative(m.body_html, subtype="html")
             sec = settings.smtp_security.lower()
-            with (smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=20) if sec == "ssl" else smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20)) as srv:
-                if sec == "starttls": srv.starttls()
-                if settings.smtp_user: srv.login(settings.smtp_user, settings.smtp_password or "")
+            with (
+                smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=20)
+                if sec == "ssl"
+                else smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20)
+            ) as srv:
+                if sec == "starttls":
+                    srv.starttls()
+                if settings.smtp_user:
+                    srv.login(settings.smtp_user, settings.smtp_password or "")
                 srv.send_message(msg)
-            m.status, m.sent_at = "sent", now(); sent += 1
-        except Exception as e: m.status, m.error = "failed", str(e)[:300]
-    db.commit(); return sent
+            m.status, m.sent_at = "sent", now()
+            sent += 1
+        except Exception as e:
+            m.status, m.error = "failed", str(e)[:300]
+    db.commit()
+    return sent

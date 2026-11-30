@@ -1,16 +1,21 @@
 """Local sentence embeddings (fastembed / ONNX, no API key, no GPU). Lazy singleton; encodes job posting text and search queries into the same 384-d space."""
+
 import threading
+
 from app.core.config import settings
 
 _model, _lk = None, threading.Lock()
 
 
 def available() -> bool:
-    if not settings.semantic_enabled: return False
+    if not settings.semantic_enabled:
+        return False
     try:
         import fastembed  # noqa
+
         return True
-    except Exception: return False
+    except Exception:
+        return False
 
 
 def _get():
@@ -18,6 +23,7 @@ def _get():
     with _lk:
         if _model is None:
             from fastembed import TextEmbedding
+
             _model = TextEmbedding(model_name=settings.embedding_model)
         return _model
 

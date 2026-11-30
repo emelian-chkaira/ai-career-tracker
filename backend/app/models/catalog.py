@@ -1,10 +1,12 @@
 import datetime as dt
-from sqlalchemy import String, Text, Integer, Float, Boolean, Date, DateTime, ForeignKey, Index, Computed, func, text
-from sqlalchemy.dialects.postgresql import TSVECTOR, ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from pgvector.sqlalchemy import Vector
-from app.core.db import Base
+from sqlalchemy import Boolean, Computed, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.core.config import settings
+from app.core.db import Base
 
 _VEC = (
     "setweight(to_tsvector('english', coalesce(title,'')), 'A') || "
@@ -22,7 +24,9 @@ class Company(Base):
     ats: Mapped[str | None] = mapped_column(String(40))
     ats_slug: Mapped[str | None] = mapped_column(String(200))
     resolved_via: Mapped[str | None] = mapped_column(String(40))
-    sponsor_status: Mapped[str] = mapped_column(String(16), default="unchecked")   # recognised | possible | not_listed | unchecked
+    sponsor_status: Mapped[str] = mapped_column(
+        String(16), default="unchecked"
+    )  # recognised | possible | not_listed | unchecked
     sponsor_match: Mapped[str | None] = mapped_column(String(255))
     kvk: Mapped[str | None] = mapped_column(String(16))
     logo: Mapped[str | None] = mapped_column(String(255))
@@ -35,10 +39,16 @@ class Company(Base):
     next_scan: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     scan_note: Mapped[str | None] = mapped_column(Text)
     fail_count: Mapped[int] = mapped_column(Integer, default=0)
-    student_scan_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))   # last internship / student-page pass (weekly)
-    scan_memory: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")     # crawl memory: dead links, real internship pages, fruitless ATS guesses (crawler/discovery.py)
+    student_scan_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )  # last internship / student-page pass (weekly)
+    scan_memory: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )  # crawl memory: dead links, real internship pages, fruitless ATS guesses (crawler/discovery.py)
     notes: Mapped[str | None] = mapped_column(Text)
-    jobs: Mapped[list["Job"]] = relationship(back_populates="company", cascade="all, delete-orphan", passive_deletes=True)
+    jobs: Mapped[list["Job"]] = relationship(
+        back_populates="company", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class Job(Base):
@@ -47,29 +57,45 @@ class Job(Base):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(Text)
     location: Mapped[str | None] = mapped_column(Text)
-    city: Mapped[str | None] = mapped_column(String(80), index=True)         # normalised city (market dashboard)
+    city: Mapped[str | None] = mapped_column(String(80), index=True)  # normalised city (market dashboard)
     url: Mapped[str] = mapped_column(Text, unique=True)
     source: Mapped[str | None] = mapped_column(String(40), default="company-site")
     description: Mapped[str | None] = mapped_column(Text)
-    category: Mapped[str] = mapped_column(String(16), default="other", index=True)   # tech | other
-    sector: Mapped[str] = mapped_column(String(24), default="other", server_default="other", index=True)   # tech | architecture | engineering | ... (crawler/sectors.py)
-    country: Mapped[str] = mapped_column(String(2), default="NL", server_default="NL", index=True)            # ISO code of the first place named
-    countries: Mapped[list[str]] = mapped_column(ARRAY(String(2)), default=list, server_default="{}")        # every country the posting names
-    work_mode: Mapped[str] = mapped_column(String(8), default="onsite", server_default="onsite", index=True)  # onsite | hybrid | remote
-    remote_scope: Mapped[str | None] = mapped_column(String(16))                                              # remote jobs: region open to (europe, emea, world...)
-    alternates: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")                       # the same role elsewhere: [{url, location, city, countries, source, seen}] (crawler/dedupe.py)
-    domain: Mapped[str | None] = mapped_column(String(16), index=True)               # mobile | backend | frontend | data | devops … (see crawler/domains.py)
-    job_type: Mapped[str] = mapped_column(String(16), default="job", index=True)     # internship | traineeship | junior | job | senior
+    category: Mapped[str] = mapped_column(String(16), default="other", index=True)  # tech | other
+    sector: Mapped[str] = mapped_column(
+        String(24), default="other", server_default="other", index=True
+    )  # tech | architecture | engineering | ... (crawler/sectors.py)
+    country: Mapped[str] = mapped_column(
+        String(2), default="NL", server_default="NL", index=True
+    )  # ISO code of the first place named
+    countries: Mapped[list[str]] = mapped_column(
+        ARRAY(String(2)), default=list, server_default="{}"
+    )  # every country the posting names
+    work_mode: Mapped[str] = mapped_column(
+        String(8), default="onsite", server_default="onsite", index=True
+    )  # onsite | hybrid | remote
+    remote_scope: Mapped[str | None] = mapped_column(String(16))  # remote jobs: region open to (europe, emea, world...)
+    alternates: Mapped[list] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )  # the same role elsewhere: [{url, location, city, countries, source, seen}] (crawler/dedupe.py)
+    domain: Mapped[str | None] = mapped_column(
+        String(16), index=True
+    )  # mobile | backend | frontend | data | devops … (see crawler/domains.py)
+    job_type: Mapped[str] = mapped_column(
+        String(16), default="job", index=True
+    )  # internship | traineeship | junior | job | senior
     language: Mapped[str] = mapped_column(String(20), default="english_ok")
     remote: Mapped[bool] = mapped_column(Boolean, default=False)
     salary_min: Mapped[float | None] = mapped_column(Float)
     salary_max: Mapped[float | None] = mapped_column(Float)
     salary_period: Mapped[str | None] = mapped_column(String(10))
-    posted_at: Mapped[dt.date | None] = mapped_column(Date)                          # the date the employer or board states; None = unknown
-    date_checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))   # its own page was read for that date
+    posted_at: Mapped[dt.date | None] = mapped_column(Date)  # the date the employer or board states; None = unknown
+    date_checked_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )  # its own page was read for that date
     first_seen: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     last_seen: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    status: Mapped[str] = mapped_column(String(10), default="open", index=True)      # open | expired
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open | expired
     dedupe_key: Mapped[str | None] = mapped_column(String(32), index=True)
     search_vector = mapped_column(TSVECTOR, Computed(_VEC, persisted=True))
     embedding = mapped_column(Vector(settings.embedding_dim), nullable=True)
@@ -79,13 +105,16 @@ class Job(Base):
     __table_args__ = (
         Index("ix_jobs_search_vector", "search_vector", postgresql_using="gin"),
         Index("ix_jobs_title_trgm", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}),
-        Index("ix_jobs_embedding", "embedding", postgresql_using="hnsw", postgresql_ops={"embedding": "vector_cosine_ops"}),
+        Index(
+            "ix_jobs_embedding", "embedding", postgresql_using="hnsw", postgresql_ops={"embedding": "vector_cosine_ops"}
+        ),
         Index("ix_jobs_open_posted", "status", "posted_at"),
     )
 
 
 class JobSkill(Base):
     """Skills detected in a posting (powers the 'skills in demand' dashboard and skill filters)."""
+
     __tablename__ = "job_skills"
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
     skill: Mapped[str] = mapped_column(String(60), primary_key=True, index=True)
@@ -93,6 +122,7 @@ class JobSkill(Base):
 
 class Sponsor(Base):
     """IND register of recognised sponsors."""
+
     __tablename__ = "sponsors"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(Text)

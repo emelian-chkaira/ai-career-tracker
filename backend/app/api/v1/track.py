@@ -1,12 +1,14 @@
 """Application tracking: timeline, follow-ups, contact/offer details and funnel statistics."""
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
+
 from app.core.db import get_db
 from app.core.deps import current_user
 from app.models import User
-from app.usecases import track as uc
-from app.schemas.track import EventIn, TaskIn, TaskPatch, TrackIn
 from app.schemas.responses import FollowUp, JobTaskOut, OpenTaskOut, StatsOut, TrackEvent, TrackOut, TrackView, doc
+from app.schemas.track import EventIn, TaskIn, TaskPatch, TrackIn
+from app.usecases import track as uc
 
 router = APIRouter(prefix="/me", tags=["tracking"])
 

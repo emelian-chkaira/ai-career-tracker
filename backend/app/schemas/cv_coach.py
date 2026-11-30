@@ -1,4 +1,5 @@
 """Request bodies of /cv_coach."""
+
 from pydantic import BaseModel, Field
 
 

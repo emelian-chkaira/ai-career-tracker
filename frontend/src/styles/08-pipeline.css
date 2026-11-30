@@ -1,2 +1,7 @@
 /* Collapsible panel body. The pipeline board lives in 32-pipeline.css. */
-.kpanel-body h2{display:none}.kpanel-body>.stack{gap:12px}
+.kpanel-body h2 {
+  display: none;
+}
+.kpanel-body > .stack {
+  gap: 12px;
+}

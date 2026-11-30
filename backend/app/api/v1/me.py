@@ -1,13 +1,23 @@
 """Everything that belongs to the signed-in user: pipeline, saved searches (alerts), notifications."""
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
+
 from app.core.db import get_db
 from app.core.deps import current_user
 from app.models import User
-from app.usecases import me as uc
-from app.schemas.me import SearchIn, StageIn
-from app.schemas.responses import FollowedCompany, NotificationsOut, PipelineOut, SavedSearchOut, SearchRef, StageOut, doc
 from app.schemas.jobs import SearchOut
+from app.schemas.me import SearchIn, StageIn
+from app.schemas.responses import (
+    FollowedCompany,
+    NotificationsOut,
+    PipelineOut,
+    SavedSearchOut,
+    SearchRef,
+    StageOut,
+    doc,
+)
+from app.usecases import me as uc
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -53,7 +63,12 @@ def preview_search(sid: int, db: Session = Depends(get_db), user: User = Depends
 
 
 @router.get("/notifications", responses=doc(NotificationsOut))
-def notifications(unread: bool = False, limit: int = Query(30, le=100), db: Session = Depends(get_db), user: User = Depends(current_user)):
+def notifications(
+    unread: bool = False,
+    limit: int = Query(30, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+):
     return uc.notifications(unread=unread, limit=limit, db=db, user=user)
 
 
@@ -72,7 +87,12 @@ def following(db: Session = Depends(get_db), user: User = Depends(current_user))
     return uc.following(db=db, user=user)
 
 
-@router.post("/following/{company_id}", status_code=201, summary="Get an alert whenever this employer posts a new job", responses=doc(SearchRef, 201))
+@router.post(
+    "/following/{company_id}",
+    status_code=201,
+    summary="Get an alert whenever this employer posts a new job",
+    responses=doc(SearchRef, 201),
+)
 def follow(company_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     return uc.follow(company_id=company_id, db=db, user=user)
 

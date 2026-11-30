@@ -1,33 +1,69 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
+
+from app.core import ratelimit
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.deps import current_user, client_ip
-from app.core import ratelimit
+from app.core.deps import client_ip, current_user
 from app.models import User
-from app.schemas.auth import RegisterIn, LoginIn, RefreshIn, TokenOut, UserOut, ProfileIn, PasswordChangeIn, EmailIn, TokenIn, ResetIn, GoogleIn
-from app.services import auth_service as svc, account_service as acct, google_service, firebase_service as fb
+from app.schemas.auth import (
+    EmailIn,
+    GoogleIn,
+    LoginIn,
+    PasswordChangeIn,
+    ProfileIn,
+    RefreshIn,
+    RegisterIn,
+    ResetIn,
+    TokenIn,
+    TokenOut,
+    UserOut,
+)
+from app.schemas.responses import AuthConfig, Ok, SentOut, doc
+from app.services import account_service as acct
+from app.services import auth_service as svc
+from app.services import firebase_service as fb
+from app.services import google_service
 from app.usecases import auth as uc
 from app.usecases.auth import COOKIE, _flush_mail
-from app.schemas.responses import AuthConfig, Ok, SentOut, doc
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _limit(request: Request):
-    if not ratelimit.allow("auth:" + client_ip(request), settings.auth_rate_limit_per_min): raise HTTPException(429, "too many attempts, slow down")
+    if not ratelimit.allow("auth:" + client_ip(request), settings.auth_rate_limit_per_min):
+        raise HTTPException(429, "too many attempts, slow down")
 
 
 def _respond(response: Response, user: User, access: str, refresh: str) -> TokenOut:
-    response.set_cookie(COOKIE, refresh, httponly=True, secure=settings.cookie_secure, samesite="lax", max_age=settings.refresh_ttl_days * 86400, path="/api/v1/auth")
-    return TokenOut(access_token=access, refresh_token=refresh, expires_in=settings.access_ttl_min * 60, user=UserOut.model_validate(user))
+    response.set_cookie(
+        COOKIE,
+        refresh,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        max_age=settings.refresh_ttl_days * 86400,
+        path="/api/v1/auth",
+    )
+    return TokenOut(
+        access_token=access,
+        refresh_token=refresh,
+        expires_in=settings.access_ttl_min * 60,
+        user=UserOut.model_validate(user),
+    )
 
 
 @router.post("/register", response_model=TokenOut, status_code=201)
-def register(body: RegisterIn, request: Request, response: Response, bg: BackgroundTasks, db: Session = Depends(get_db)):
+def register(
+    body: RegisterIn, request: Request, response: Response, bg: BackgroundTasks, db: Session = Depends(get_db)
+):
     _limit(request)
-    if settings.firebase_on: u = fb.register(db, body.email, body.password, body.name)
-    else: u = svc.register(db, body.email, body.password, body.name); acct.send_verification(db, u); bg.add_task(_flush_mail)
+    if settings.firebase_on:
+        u = fb.register(db, body.email, body.password, body.name)
+    else:
+        u = svc.register(db, body.email, body.password, body.name)
+        acct.send_verification(db, u)
+        bg.add_task(_flush_mail)
     access, refresh = svc.issue_tokens(db, u)
     return _respond(response, u, access, refresh)
 
@@ -35,7 +71,11 @@ def register(body: RegisterIn, request: Request, response: Response, bg: Backgro
 @router.post("/login", response_model=TokenOut)
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     _limit(request)
-    u = fb.login(db, body.email, body.password) if settings.firebase_on else svc.authenticate(db, body.email, body.password)
+    u = (
+        fb.login(db, body.email, body.password)
+        if settings.firebase_on
+        else svc.authenticate(db, body.email, body.password)
+    )
     access, refresh = svc.issue_tokens(db, u)
     return _respond(response, u, access, refresh)
 
@@ -44,7 +84,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
 def refresh(request: Request, response: Response, body: RefreshIn | None = None, db: Session = Depends(get_db)):
     _limit(request)
     raw = (body.refresh_token if body else None) or request.cookies.get(COOKIE)
-    if not raw: raise HTTPException(401, "no refresh token")
+    if not raw:
+        raise HTTPException(401, "no refresh token")
     u, access, new = svc.rotate(db, raw)
     return _respond(response, u, access, new)
 
@@ -71,30 +112,43 @@ def change_password(body: PasswordChangeIn, user: User = Depends(current_user), 
 
 
 @router.post("/verify/send", status_code=202, responses=doc(SentOut, 202))
-def resend_verification(request: Request, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def resend_verification(
+    request: Request, bg: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
     # its own limit per account (not the sign-in limit per address), so a fresh sign-up can resend straight away
-    if not ratelimit.allow("verify-mail:" + str(user.id), 3, 600): raise HTTPException(429, "we already sent a few e-mails; check your spam folder or try again in 10 minutes")
-    if settings.firebase_on: fb.resend_verification(db, user)
-    else: acct.send_verification(db, user); bg.add_task(_flush_mail)
+    if not ratelimit.allow("verify-mail:" + str(user.id), 3, 600):
+        raise HTTPException(429, "we already sent a few e-mails; check your spam folder or try again in 10 minutes")
+    if settings.firebase_on:
+        fb.resend_verification(db, user)
+    else:
+        acct.send_verification(db, user)
+        bg.add_task(_flush_mail)
     return {"sent": not user.email_verified}
 
 
 @router.post("/verify", response_model=UserOut)
 def verify_email(body: TokenIn, request: Request, db: Session = Depends(get_db)):
-    _limit(request); return fb.verify(db, body.token) if settings.firebase_on else acct.verify(db, body.token)
+    _limit(request)
+    return fb.verify(db, body.token) if settings.firebase_on else acct.verify(db, body.token)
 
 
 @router.post("/forgot", status_code=202, responses=doc(Ok, 202))
 def forgot_password(body: EmailIn, request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
     _limit(request)
-    if settings.firebase_on: fb.forgot(body.email)
-    else: acct.send_reset(db, body.email); bg.add_task(_flush_mail)
-    return {"ok": True}                    # identical answer whether or not the account exists
+    if settings.firebase_on:
+        fb.forgot(body.email)
+    else:
+        acct.send_reset(db, body.email)
+        bg.add_task(_flush_mail)
+    return {"ok": True}  # identical answer whether or not the account exists
 
 
 @router.post("/reset", status_code=204)
 def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db)):
-    _limit(request); fb.reset(db, body.token, body.new_password) if settings.firebase_on else acct.reset(db, body.token, body.new_password)
+    _limit(request)
+    fb.reset(db, body.token, body.new_password) if settings.firebase_on else acct.reset(
+        db, body.token, body.new_password
+    )
 
 
 @router.get("/config", responses=doc(AuthConfig))

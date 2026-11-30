@@ -1,4 +1,5 @@
 """Saved searches (alerts). Following an employer is a saved search with `follow_company` in its parameters."""
+
 import uuid
 
 from sqlalchemy import func, select
@@ -22,7 +23,11 @@ def owned(db: Session, user_id: uuid.UUID, search_id: int) -> SavedSearch | None
 
 
 def follows(db: Session, user_id: uuid.UUID):
-    return db.scalars(select(SavedSearch).where(SavedSearch.user_id == user_id, SavedSearch.params["follow_company"].astext.is_not(None)))
+    return db.scalars(
+        select(SavedSearch).where(
+            SavedSearch.user_id == user_id, SavedSearch.params["follow_company"].astext.is_not(None)
+        )
+    )
 
 
 def with_alerts(db: Session):

@@ -1,4 +1,5 @@
 """The layering rules of docs/ARCHITECTURE.md, checked on the source so they cannot quietly erode."""
+
 import ast
 from pathlib import Path
 
@@ -25,14 +26,23 @@ def _imports(tree):
 
 def _db_calls(tree):
     """Method calls on a database session called `db`."""
-    return sorted({n.func.attr for n in ast.walk(tree)
-                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and getattr(n.func.value, "id", None) == "db"})
+    return sorted(
+        {
+            n.func.attr
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and getattr(n.func.value, "id", None) == "db"
+        }
+    )
 
 
 def test_routes_do_not_touch_the_database():
     for name, tree in _trees("api"):
         built = [what for module, what in _imports(tree) if module.startswith("sqlalchemy") and what in QUERY_BUILDERS]
-        assert not built and not _db_calls(tree), f"{name}: move queries to a use case or repository ({built or _db_calls(tree)})"
+        assert not built and not _db_calls(tree), (
+            f"{name}: move queries to a use case or repository ({built or _db_calls(tree)})"
+        )
 
 
 def test_request_models_live_in_schemas():
@@ -43,7 +53,11 @@ def test_request_models_live_in_schemas():
 
 def test_inner_layers_know_nothing_about_the_web():
     for name, tree in _trees("usecases", "services", "repositories", "schemas", "core/errors.py"):
-        bad = [m for m, _ in _imports(tree) if m.split(".")[0] in ("fastapi", "starlette") or m.startswith("app.api") or m == "app.core.deps"]
+        bad = [
+            m
+            for m, _ in _imports(tree)
+            if m.split(".")[0] in ("fastapi", "starlette") or m.startswith("app.api") or m == "app.core.deps"
+        ]
         assert not bad, f"{name} imports {bad}: raise AppError, and keep request/response handling in app/api"
 
 
@@ -59,7 +73,16 @@ def test_only_repositories_query_the_database():
     for name, tree in _trees("."):
         if name.startswith(("repositories/", "models/")) or name == "core/db.py":
             continue
-        built = [what for module, what in _imports(tree) if module.startswith("sqlalchemy") and what in QUERY_BUILDERS | {"exists", "or_", "and_"}]
-        calls = sorted({f"{n.lineno}: .{n.func.attr}()" for n in ast.walk(tree)
-                        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in query_methods})
+        built = [
+            what
+            for module, what in _imports(tree)
+            if module.startswith("sqlalchemy") and what in QUERY_BUILDERS | {"exists", "or_", "and_"}
+        ]
+        calls = sorted(
+            {
+                f"{n.lineno}: .{n.func.attr}()"
+                for n in ast.walk(tree)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in query_methods
+            }
+        )
         assert not built and not calls, f"{name}: move queries to app/repositories ({built or calls})"

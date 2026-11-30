@@ -1,4 +1,5 @@
 """The shapes of the crawler operator's answers (/admin). See `responses.py` for how they are attached and checked."""
+
 import datetime as dt
 
 from pydantic import Field
@@ -133,7 +134,7 @@ class WorkersStatus(Out):
     inflight: int
     workers: list[WorkerSeen]
     note: str
-    pid: int | None = None                 # absent until a worker has reported once
+    pid: int | None = None  # absent until a worker has reported once
     host: str | None = None
     task: str | None = None
 
@@ -272,7 +273,7 @@ class Board(Out):
 
 class Term(Out):
     term: str
-    origin: str = Field(alias="from")          # where the term came from
+    origin: str = Field(alias="from")  # where the term came from
 
 
 class BoardSearch(Out):

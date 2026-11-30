@@ -1,4 +1,5 @@
 """The crawler's task queue, as the operator sees it."""
+
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -15,12 +16,16 @@ def remove_finished(db: Session) -> int:
 
 def pending(db: Session, kind: str) -> Task | None:
     """The newest task of this kind that is queued, running or paused."""
-    return db.scalar(select(Task).where(Task.kind == kind, Task.status.in_(("queued", "running", "paused"))).order_by(Task.id.desc()))
+    return db.scalar(
+        select(Task).where(Task.kind == kind, Task.status.in_(("queued", "running", "paused"))).order_by(Task.id.desc())
+    )
 
 
 def working(db: Session, ids: list[int]) -> list[Task]:
     """Of these tasks, the ones still running or paused."""
-    return list(db.scalars(select(Task).where(Task.id.in_(ids), Task.status.in_(("running", "paused"))).order_by(Task.id)))
+    return list(
+        db.scalars(select(Task).where(Task.id.in_(ids), Task.status.in_(("running", "paused"))).order_by(Task.id))
+    )
 
 
 def queued(db: Session):
@@ -38,8 +43,12 @@ def queued_kinds(db: Session):
 
 def mark_running(db: Session, task_id: int) -> bool:
     """False when the task is no longer queued."""
-    return bool(db.execute(text("UPDATE tasks SET status='running', started_at=now() WHERE id = :i AND status='queued' RETURNING id"),
-                           {"i": task_id}).first())
+    return bool(
+        db.execute(
+            text("UPDATE tasks SET status='running', started_at=now() WHERE id = :i AND status='queued' RETURNING id"),
+            {"i": task_id},
+        ).first()
+    )
 
 
 def last_created(db: Session, kind: str):
@@ -47,11 +56,20 @@ def last_created(db: Session, kind: str):
 
 
 def fail_stopped_worker_task(db: Session, task_id: int) -> None:
-    db.execute(text("UPDATE tasks SET status='failed', error='interrupted: the worker was stopped', finished_at=now() "
-                    "WHERE id=:i AND status IN ('running','paused')"), {"i": task_id})
+    db.execute(
+        text(
+            "UPDATE tasks SET status='failed', error='interrupted: the worker was stopped', finished_at=now() "
+            "WHERE id=:i AND status IN ('running','paused')"
+        ),
+        {"i": task_id},
+    )
 
 
 def fail_interrupted_by_restart(db: Session) -> None:
     """Mail syncs and AI scoring run in threads of the API process: after a restart any "running" one is dead."""
-    db.execute(text("UPDATE tasks SET status='failed', error='interrupted by a server restart: press Sync now again' "
-                    "WHERE kind IN ('mail_sync','fit_score') AND status='running'"))
+    db.execute(
+        text(
+            "UPDATE tasks SET status='failed', error='interrupted by a server restart: press Sync now again' "
+            "WHERE kind IN ('mail_sync','fit_score') AND status='running'"
+        )
+    )

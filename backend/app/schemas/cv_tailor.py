@@ -1,4 +1,5 @@
 """Request bodies of /cv_tailor."""
+
 from pydantic import BaseModel
 
 

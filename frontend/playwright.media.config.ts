@@ -5,6 +5,14 @@ import { defineConfig } from "@playwright/test";
 // 2. Seed the demo account:  cd backend && PYTHONPATH=. .venv/bin/python scripts/seed_demo.py
 // 3. npm run media
 export default defineConfig({
-  testDir: "docs-media", timeout: 180_000, workers: 1, reporter: "list",
-  use: { baseURL: process.env.MEDIA_URL ?? "http://localhost:8790", colorScheme: "dark", locale: "en-US", viewport: { width: 1440, height: 900 } },
+  testDir: "docs-media",
+  timeout: 180_000,
+  workers: 1,
+  reporter: "list",
+  use: {
+    baseURL: process.env.MEDIA_URL ?? "http://localhost:8790",
+    colorScheme: "dark",
+    locale: "en-US",
+    viewport: { width: 1440, height: 900 },
+  },
 });

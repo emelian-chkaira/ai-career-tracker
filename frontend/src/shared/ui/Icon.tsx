@@ -19,5 +19,21 @@ const P: Record<string, string> = {
 };
 /** Stroke icon set (24x24). Decorative unless `label` is given. */
 export function Icon({ name, size = 18, label }: { name: keyof typeof P | string; size?: number; label?: string }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}><path d={P[name] ?? ""} /></svg>;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      <path d={P[name] ?? ""} />
+    </svg>
+  );
 }

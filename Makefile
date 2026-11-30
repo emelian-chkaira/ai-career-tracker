@@ -1,4 +1,4 @@
-.PHONY: help setup db api worker web test test-backend test-web e2e build
+.PHONY: help setup db api worker web test test-backend test-web lint format e2e build
 
 help:          ## list the commands
 	@grep -E "^[a-z0-9-]+:.*##" $(MAKEFILE_LIST) | sed -E "s/:.*## /\t/"
@@ -17,6 +17,12 @@ test-backend:  ## backend tests (needs the database)
 	cd backend && .venv/bin/python -m pytest -q
 test-web:      ## web unit tests and type check
 	cd frontend && npx tsc --noEmit && npm test
+lint:          ## look for mistakes and check the layout (as CI does)
+	cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check .
+	cd frontend && npm run lint && npm run format:check
+format:        ## apply the layout and the safe lint fixes
+	cd backend && .venv/bin/ruff check --fix . && .venv/bin/ruff format .
+	cd frontend && npm run format
 e2e:           ## browser tests against a running app
 	cd frontend && npx playwright test
 build:         ## production build of the web app

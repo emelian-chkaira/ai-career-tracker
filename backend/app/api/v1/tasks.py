@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+
 from app.core.db import get_db
-from app.usecases import tasks as uc
 from app.schemas.responses import PublicTask, doc
+from app.usecases import tasks as uc
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 

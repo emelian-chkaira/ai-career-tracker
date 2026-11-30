@@ -1,4 +1,5 @@
 """Request bodies of /me."""
+
 from pydantic import BaseModel
 
 

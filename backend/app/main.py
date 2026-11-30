@@ -1,20 +1,27 @@
 import os
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
-from app.version import __version__
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+from app.api.v1 import api
+from app.core import observability, ratelimit
 from app.core.config import settings
 from app.core.db import ping
-from app.core import observability, ratelimit
 from app.core.deps import client_ip
 from app.core.errors import AppError
-from app.api.v1 import api
 from app.schemas.responses import Health, doc
+from app.version import __version__
 
 observability.configure_logging()
-HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
+HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
 
 
 @asynccontextmanager
@@ -22,14 +29,32 @@ async def lifespan(app: FastAPI):
     os.makedirs(os.path.join(settings.data_dir, "logos"), exist_ok=True)
     from app.core.db import SessionLocal
     from app.repositories import queue as queue_repo
+
     with SessionLocal() as db:
-        queue_repo.fail_interrupted_by_restart(db); db.commit()
-    if settings.env == "prod" and settings.jwt_secret.startswith("change-me"): raise RuntimeError("CAREERS_JWT_SECRET must be set in production")
+        queue_repo.fail_interrupted_by_restart(db)
+        db.commit()
+    if settings.env == "prod" and settings.jwt_secret.startswith("change-me"):
+        raise RuntimeError("CAREERS_JWT_SECRET must be set in production")
     yield
 
 
-app = FastAPI(title="AI Career Tracker API", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
-if settings.cors_list: app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Total-Count", "X-Request-ID"])
+app = FastAPI(
+    title="AI Career Tracker API",
+    version=__version__,
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+    redoc_url=None,
+)
+if settings.cors_list:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["X-Total-Count", "X-Request-ID"],
+    )
 
 
 @app.exception_handler(AppError)
@@ -39,18 +64,22 @@ async def app_error(request: Request, exc: AppError):
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    if request.url.path.startswith("/api") and not ratelimit.allow("ip:" + client_ip(request), settings.rate_limit_per_min):
+    if request.url.path.startswith("/api") and not ratelimit.allow(
+        "ip:" + client_ip(request), settings.rate_limit_per_min
+    ):
         return JSONResponse({"detail": "rate limit exceeded"}, status_code=429, headers={"Retry-After": "30"})
     resp = await call_next(request)
-    for k, v in HEADERS.items(): resp.headers.setdefault(k, v)
+    for k, v in HEADERS.items():
+        resp.headers.setdefault(k, v)
     return resp
 
 
-app.middleware("http")(observability.trace)         # added last, so it wraps everything above
+app.middleware("http")(observability.trace)  # added last, so it wraps everything above
 
 
 @app.get("/healthz", responses=doc(Health))
-def healthz(): return {"ok": True}
+def healthz():
+    return {"ok": True}
 
 
 @app.get("/readyz", responses=doc(Health))

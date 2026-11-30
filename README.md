@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/📬_AI_reads_your_mail-dc2626?style=flat-square" alt="AI inbox">
   <img src="https://img.shields.io/badge/🌍_59_countries-0891b2?style=flat-square" alt="59 countries">
   <img src="https://img.shields.io/badge/🤖_bring_your_own_LLM-7c3aed?style=flat-square" alt="Bring your own LLM">
-  <img src="https://img.shields.io/badge/✅_273_backend_+_42_frontend_tests-15803d?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/✅_286_backend_+_42_frontend_tests-15803d?style=flat-square" alt="Tests">
 </p>
 
 <p align="center">
@@ -159,13 +159,14 @@ flowchart TD
     SC["schemas<br/>request bodies and documented responses"]
     U["usecases<br/>what one endpoint does: rules, order of steps, commit"]
     SV["services<br/>domain logic shared with the worker"]
-    RP["repositories<br/>database queries, never commit"]
+    RP["repositories<br/>every database query, never commit"]
     MD["models<br/>SQLAlchemy tables"]
     R --> U
     R -.-> SC
     U --> SV
     U --> RP
     U -.-> SC
+    SV --> RP
     SV --> MD
     RP --> MD
 ```
@@ -175,13 +176,13 @@ flowchart TD
 | `api/v1/` | one router per domain | query the database, declare request models |
 | `schemas/` | Pydantic request and response shapes | know about the web framework |
 | `usecases/` | one module per router, one function per endpoint | import FastAPI, write queries |
-| `services/` | search, ingest, scoring, mail, auth, scheduling, AI clients | import FastAPI |
-| `repositories/` | queries, one module per area | commit |
+| `services/` | search, ingest, scoring, mail, auth, scheduling, AI clients | import FastAPI, write queries |
+| `repositories/` | every database query, one module per area | commit |
 | `models/` | tables | hold business rules |
 | `core/` | settings, database, security, errors, rate limit, logging | depend on a feature |
 | `crawler/`, `cvtools/`, `workers/` | self-contained subsystems | be imported by routes without a use case or service between |
 
-These rules are tests (`backend/tests/test_architecture.py`), so a shortcut fails the build. `services/` still query the database directly: they are the engines (search, ingest, maintenance), and their queries are part of what they do.
+These rules are tests (`backend/tests/test_architecture.py`), so a shortcut fails the build. Every endpoint also documents what it answers, and the test suite checks each answer against that shape.
 
 ### What happens in one request
 
@@ -315,7 +316,7 @@ Makefile        everyday commands (make help)
 | **Mail & auth** | Gmail API (read-only OAuth) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
-| **Quality** | pytest on real Postgres (273) · Vitest + Testing Library (42) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
+| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (286) · Vitest + Testing Library (42) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
 | **Ops** | Docker Compose · Caddy (HTTPS) · Render · Neon Postgres · Oracle Cloud free tier · GitHub Actions CI |
 
 ## 🌍 Deployment and CI/CD
@@ -326,7 +327,7 @@ Makefile        everyday commands (make help)
 |---|---|
 | **Hosting** | [Render](https://render.com) web service built from the `Dockerfile` (API and web app in one container), Frankfurt, defined in [`render.yaml`](render.yaml) |
 | **Database** | [Neon](https://neon.com) serverless Postgres with pgvector, Frankfurt, over a direct (unpooled) connection |
-| **Continuous integration** | GitHub Actions: backend tests against a real Postgres with pgvector; frontend unit tests and production build |
+| **Continuous integration** | GitHub Actions: lint and layout checks; backend tests against a real Postgres with pgvector; frontend unit tests and production build |
 | **Continuous deployment** | A push to the `demo` branch is built and deployed by Render; Alembic migrations run when the API starts |
 | **Demo mode** | One-click guest accounts, a feature tour, and a Crawler page with made-up data. No crawler worker runs online |
 
@@ -421,8 +422,9 @@ Crawler → **Job boards** shows each board's health and exactly which keywords 
 <summary><b>Tests, media and deployment</b></summary>
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 273 tests on a real Postgres
+cd backend && .venv/bin/python -m pytest tests -q   # 286 tests on a real Postgres
 cd frontend && npx vitest run && npx playwright test # 42 unit tests, then 8 end-to-end (app must be running)
+make lint                                             # Ruff, ESLint, Prettier, as CI runs them (Node 20.19+)
 cd frontend && npm run media                         # re-make screenshots and the demo video
 ```
 

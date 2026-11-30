@@ -1,5 +1,7 @@
 """Request bodies of /rr."""
+
 from pydantic import BaseModel, Field
+
 from app.services import rr_service as rr
 
 

@@ -6,22 +6,33 @@ country is, so the page can say "collecting jobs in the UAE, new ones appear as 
 
 Only when the crawler is open to users (CAREERS_OPEN_CRAWLER, the self-hosted default) or the user is an admin; otherwise the
 countries are just remembered as requested and an admin turns them on from the Crawler page."""
+
 import datetime as dt
+
 from sqlalchemy.orm import Session
+
 from app.core.config import settings
 from app.crawler import places
 from app.models import User
-from app.repositories import companies as companies_repo, crawl_stats as stats_repo
-from . import policy_service, task_service, schedule_service
+from app.repositories import companies as companies_repo
+from app.repositories import crawl_stats as stats_repo
 
-ENOUGH_EMPLOYERS = 40          # below this many known employers in a country, look for more
-MAX_NEW_DISCOVERIES = 6        # per preference save (a region like EMEA must not queue 60 searches at once)
+from . import policy_service, schedule_service, task_service
+
+ENOUGH_EMPLOYERS = 40  # below this many known employers in a country, look for more
+MAX_NEW_DISCOVERIES = 6  # per preference save (a region like EMEA must not queue 60 searches at once)
 REDISCOVER_AFTER = dt.timedelta(days=7)
 
 
 def wanted_countries(profile: dict) -> list[str]:
-    explicit = [c for c in (profile.get("countries") or ([profile["country"]] if profile.get("country") else [])) if c in places.COVERED]
-    return list(dict.fromkeys(explicit + [c for c in places.expand([], profile.get("regions") or []) if c in places.COVERED]))
+    explicit = [
+        c
+        for c in (profile.get("countries") or ([profile["country"]] if profile.get("country") else []))
+        if c in places.COVERED
+    ]
+    return list(
+        dict.fromkeys(explicit + [c for c in places.expand([], profile.get("regions") or []) if c in places.COVERED])
+    )
 
 
 def _employers(db: Session, codes: list[str]) -> dict[str, int]:
@@ -29,41 +40,75 @@ def _employers(db: Session, codes: list[str]) -> dict[str, int]:
 
 
 def _recent_discovery(db: Session, code: str) -> bool:
-    return stats_repo.searched_recently(db, code, dt.datetime.now(dt.timezone.utc) - REDISCOVER_AFTER)
+    return stats_repo.searched_recently(db, code, dt.datetime.now(dt.UTC) - REDISCOVER_AFTER)
 
 
 def ensure(db: Session, user: User, codes: list[str] | None = None) -> dict:
     """Make the crawler cover this user's places (or the given countries). -> {"added": [...], "discovering": [...], "requested": [...]} for the UI to report."""
-    want = [c for c in dict.fromkeys(x.upper() for x in codes) if c in places.COVERED] if codes is not None else wanted_countries(user.profile or {})
-    if not want: return {"added": [], "discovering": [], "requested": []}
-    pol = policy_service.current(); have = pol["countries"]
+    want = (
+        [c for c in dict.fromkeys(x.upper() for x in codes) if c in places.COVERED]
+        if codes is not None
+        else wanted_countries(user.profile or {})
+    )
+    if not want:
+        return {"added": [], "discovering": [], "requested": []}
+    pol = policy_service.current()
+    have = pol["countries"]
     missing = [c for c in want if have and c not in have]
     if not (settings.open_crawler or user.role == "admin"):
         return {"added": [], "discovering": [], "requested": missing}
     if missing:
-        policy_service.save(db, pol["keep_domains"], pol["max_job_age_days"], pol["delete_expired_after_days"], countries=have + missing, keep_remote=pol["keep_remote"])
-    emp = _employers(db, want); explicit = [c for c in (codes if codes is not None else (user.profile or {}).get("countries") or []) if c in want]
-    order = explicit + [c for c in want if c not in explicit]                     # countries picked one by one first, then region members
+        policy_service.save(
+            db,
+            pol["keep_domains"],
+            pol["max_job_age_days"],
+            pol["delete_expired_after_days"],
+            countries=have + missing,
+            keep_remote=pol["keep_remote"],
+        )
+    emp = _employers(db, want)
+    explicit = [c for c in (codes if codes is not None else (user.profile or {}).get("countries") or []) if c in want]
+    order = explicit + [c for c in want if c not in explicit]  # countries picked one by one first, then region members
     discovering = []
     for c in order:
-        if len(discovering) >= MAX_NEW_DISCOVERIES: break
-        if c == "NL" or emp.get(c, 0) >= ENOUGH_EMPLOYERS or _recent_discovery(db, c): continue
-        task_service.enqueue(db, "discover_country", {"country": c}); discovering.append(c)
+        if len(discovering) >= MAX_NEW_DISCOVERIES:
+            break
+        if c == "NL" or emp.get(c, 0) >= ENOUGH_EMPLOYERS or _recent_discovery(db, c):
+            continue
+        task_service.enqueue(db, "discover_country", {"country": c})
+        discovering.append(c)
     return {"added": missing, "discovering": discovering, "requested": []}
 
 
 def report(db: Session, codes: list[str]) -> dict:
     """Per country: collected?, open jobs, known employers, employers still to read, and whether employers are being searched for now."""
     codes = [c for c in dict.fromkeys(c.upper() for c in codes) if c in places.COUNTRIES][:80]
-    pol = policy_service.current(); st = schedule_service.status(db)
+    pol = policy_service.current()
+    st = schedule_service.status(db)
     jobs = stats_repo.open_jobs_per_country(db, codes) if codes else {}
     rows = stats_repo.employers_per_country(db, codes) if codes else []
     emp = {r[0]: (r[1], r[2]) for r in rows}
     busy = stats_repo.countries_being_searched(db)
     out = []
     for c in codes:
-        e, pending = emp.get(c, (0, 0)); collected = not pol["countries"] or c in pol["countries"]
-        phase = ("off" if not collected else "finding_employers" if c in busy else "reading" if pending else "ready")
-        out.append({"code": c, "name": places.COUNTRIES[c][0], "collected": collected, "jobs": jobs.get(c, 0), "employers": e, "to_read": pending, "finding": busy.get(c), "phase": phase})
-    return {"countries": out, "worker": {"state": st["state"], "next_start": st["next_start"], "why": st["why"]},
-            "active": st["state"] in ("running", "idle") and any(x["phase"] in ("finding_employers", "reading") for x in out)}
+        e, pending = emp.get(c, (0, 0))
+        collected = not pol["countries"] or c in pol["countries"]
+        phase = "off" if not collected else "finding_employers" if c in busy else "reading" if pending else "ready"
+        out.append(
+            {
+                "code": c,
+                "name": places.COUNTRIES[c][0],
+                "collected": collected,
+                "jobs": jobs.get(c, 0),
+                "employers": e,
+                "to_read": pending,
+                "finding": busy.get(c),
+                "phase": phase,
+            }
+        )
+    return {
+        "countries": out,
+        "worker": {"state": st["state"], "next_start": st["next_start"], "why": st["why"]},
+        "active": st["state"] in ("running", "idle")
+        and any(x["phase"] in ("finding_employers", "reading") for x in out),
+    }
