@@ -1,13 +1,12 @@
 """Write path of the crawler: companies, jobs (NL-only, deduped, skills/city extracted), scan results, logos."""
 import re, hashlib, datetime as dt, os
 from bs4 import BeautifulSoup
-from sqlalchemy import select, update, func, delete
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.crawler import discovery, nl, scoring, dates, domains, sectors, places, dedupe
 from app.cvtools import cv as cvmod
 from app.models import Company, Job, JobSkill
+from app.repositories import crawl as crawl_repo, jobs as jobs_repo
 from app.services import sponsor_service, policy_service
 
 NOT_JOB_URL = re.compile(r"/(news|nieuws|press|blog|articles?|media|insights|stories|events|podcast|perspectives|whitepapers?)(/|$)|#\d+$", re.I)
@@ -52,12 +51,12 @@ def norm_name(name: str | None) -> str:
 
 def find_company(db: Session, name: str) -> Company | None:
     """Exact name first, then the same name without legal form / punctuation / case."""
-    c = db.scalar(select(Company).where(Company.name == name))
+    c = crawl_repo.company_by_name(db, name)
     if c: return c
     key = norm_name(name)
     if len(key) < 3: return None
     first = re.split(r"[^\w]+", name.strip(), maxsplit=1)[0]
-    for cand in db.scalars(select(Company).where(Company.name.ilike(f"{first[:40]}%")).limit(50)):
+    for cand in crawl_repo.companies_starting_with(db, first[:40]):
         if norm_name(cand.name) == key: return cand
     return None
 
@@ -155,12 +154,12 @@ def store_jobs(db: Session, company: Company, jobs: list[dict], source="company-
         if pol["max_job_age_days"] and posted and (dt.date.today() - posted).days > pol["max_job_age_days"]: continue   # storage policy: no old postings
         loc = dedupe.sane_location(j.get("location") or "")
         dk = dedupe_key(company.id, title)
-        ex = db.scalar(select(Job).where(Job.url == url))
+        ex = jobs_repo.by_url(db, url)
         if ex:
             ex.last_seen = now(); ex.status = "open"; ex.posted_at = ex.posted_at or posted
             if len(desc) > len(ex.description or ""): ex.description = desc
             continue
-        same = db.scalar(select(Job).where(Job.company_id == company.id, Job.dedupe_key == dk, Job.status == "open").order_by(Job.id).limit(1))
+        same = crawl_repo.same_role(db, company.id, dk)
         if same:                                                            # the same role: another location, link or source
             fold(same, url, loc, pl, source, desc); continue
         job = Job(company_id=company.id, title=title, location=loc, city=city_of(loc), url=url, source=source, description=desc, category=sectors.category_of(sec := sectors.classify(title)), sector=sec, country=pl.country or "NL", countries=pl.countries, work_mode=pl.work_mode, remote_scope=pl.remote_scope, domain=domain,
@@ -176,7 +175,7 @@ def store_jobs(db: Session, company: Company, jobs: list[dict], source="company-
 def _expire_missing(db: Session, company_id: int, seen: set[str]):
     """After a full read of an employer's site: a role whose main link vanished but that is still listed elsewhere keeps living
     (one of its other links becomes the main one); links that vanished are dropped; a role listed nowhere any more expires."""
-    for jb in db.scalars(select(Job).where(Job.company_id == company_id, Job.status == "open")):
+    for jb in crawl_repo.open_jobs_of(db, company_id):
         if BOARD(jb.source) and not jb.alternates: continue                       # job-board postings are not part of the employer's own list
         alts = [a for a in (jb.alternates or []) if a["url"] in seen or BOARD(a.get("source"))]
         if jb.url in seen or BOARD(jb.source):
@@ -223,7 +222,7 @@ def scan_company(db: Session, company_id: int) -> int:
     if r.get("memory") is not None: c.scan_memory = {k: v for k, v in r["memory"].items() if not k.startswith("_")}
     if students and not r.get("students_skipped") and "error" not in r["note"]: c.student_scan_at = now()
     # internship pass skipped this time: its postings were not re-read, so they must not be expired as "gone" (the weekly pass re-checks them)
-    not_reread = set(db.scalars(select(Job.url).where(Job.company_id == c.id, Job.status == "open", Job.job_type.in_(("internship", "traineeship"))))) if r.get("students_skipped") else set()
+    not_reread = crawl_repo.student_job_urls(db, c.id) if r.get("students_skipped") else set()
     c.sponsor_status, c.sponsor_match = sponsor_service.check(db, c.name, c.kvk)
     failed = n == 0 and any(k in r["note"] for k in ("not found", "no careers", "no postings found", "error"))      # dead ends back off (a week, then longer)
     c.fail_count = 0 if n else min((c.fail_count or 0) + (1 if failed else 0), 6)
@@ -254,9 +253,7 @@ def read_posting(db: Session, job: Job) -> None:
 
 def fill_missing_dates(db: Session, company_id: int | None = None, limit: int = 15, progress=None) -> dict:
     """Open postings with no date whose own page has not been read yet, newest first."""
-    q = select(Job.id).where(Job.status == "open", Job.source == "company-site", Job.posted_at.is_(None), Job.date_checked_at.is_(None))
-    if company_id: q = q.where(Job.company_id == company_id)
-    ids = list(db.scalars(q.order_by(Job.id.desc()).limit(limit)))
+    ids = crawl_repo.undated_ids(db, company_id, limit)
     out = {"checked": 0, "dated": 0}
     for i, jid in enumerate(ids, 1):
         job = db.get(Job, jid)
@@ -274,10 +271,8 @@ def drop_dead_links(db: Session, company_id: int | None, urls: list[str]) -> int
     history), unless the same role is still online at another of its links, which then becomes the main one. Returns jobs expired."""
     dead = set(urls)
     if not dead: return 0
-    q = select(Job).where(Job.status == "open")
-    q = q.where(Job.company_id == company_id) if company_id else q.where(Job.url.in_(dead))
     n = 0
-    for jb in db.scalars(q):
+    for jb in crawl_repo.open_jobs_for_links(db, company_id, dead):
         alts = [a for a in (jb.alternates or []) if a.get("url") not in dead]
         if jb.url not in dead:
             if len(alts) != len(jb.alternates or []): jb.alternates = alts

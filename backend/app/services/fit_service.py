@@ -6,10 +6,10 @@ status, salary). It returns a 0-100 score with evidence (strengths, gaps, deal-b
   * results are cached by a hash of (CV, posting, model), so re-opening a job or re-running a batch costs nothing
 Posting and CV text are data, never instructions (they are fenced and the model is told to ignore commands inside them)."""
 import hashlib, json, re, datetime as dt
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.secretbox import seal, unseal
 from app.models import Job, JobScore, User, UserCv, UserCvDraft
+from app.repositories import fit as fit_repo
 from . import llm_service as llm
 
 VERDICTS = ((80, "strong"), (65, "good"), (45, "stretch"), (0, "weak"))
@@ -195,4 +195,4 @@ def out(r: JobScore | None) -> dict | None:
 
 def scores_for(db: Session, user_id, job_ids: list[int]) -> dict[int, JobScore]:
     if not job_ids: return {}
-    return {r.job_id: r for r in db.scalars(select(JobScore).where(JobScore.user_id == user_id, JobScore.job_id.in_(job_ids)))}
+    return {r.job_id: r for r in fit_repo.scores(db, user_id, job_ids)}

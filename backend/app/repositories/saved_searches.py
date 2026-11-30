@@ -23,3 +23,11 @@ def owned(db: Session, user_id: uuid.UUID, search_id: int) -> SavedSearch | None
 
 def follows(db: Session, user_id: uuid.UUID):
     return db.scalars(select(SavedSearch).where(SavedSearch.user_id == user_id, SavedSearch.params["follow_company"].astext.is_not(None)))
+
+
+def with_alerts(db: Session):
+    return db.scalars(select(SavedSearch).where(SavedSearch.alert_frequency != "off"))
+
+
+def everyones(db: Session):
+    return db.scalars(select(SavedSearch))

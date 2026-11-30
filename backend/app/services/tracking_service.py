@@ -4,9 +4,9 @@ Every stage change (made by hand, by drag and drop, or by accepting a mail sugge
 so the history of an application is always complete. Moving a job to "applied" stamps the date and, unless the user
 chose one, schedules a follow-up a week later."""
 import datetime as dt
-from sqlalchemy import select, func
 from sqlalchemy.orm import Session
-from app.models import Job, JobEvent, Notification, User, UserJob
+from app.models import JobEvent, Notification, User, UserJob
+from app.repositories import notifications as notifications_repo, pipeline as pipeline_repo, tracking as tracking_repo
 
 STAGES = ["shortlisted", "applied", "screening", "assessment", "team_match", "interview", "final_round", "offer", "accepted", "rejected", "withdrawn", "skipped"]
 ACTIVE = ("applied", "screening", "assessment", "team_match", "interview", "final_round", "offer")
@@ -45,15 +45,15 @@ def event_out(e: JobEvent) -> dict: return {"id": e.id, "kind": e.kind, "title":
 
 
 def timeline(db: Session, user_id, job_id: int) -> list[dict]:
-    return [event_out(e) for e in db.scalars(select(JobEvent).where(JobEvent.user_id == user_id, JobEvent.job_id == job_id).order_by(JobEvent.at.desc(), JobEvent.id.desc()))]
+    return [event_out(e) for e in tracking_repo.timeline(db, user_id, job_id)]
 
 
 def stats(db: Session, user_id, days: int = 30) -> dict:
     """Funnel and speed of the user's search. 'Reached' counts jobs that got at least that far (using the timeline, so a later rejection does not hide an interview)."""
-    jobs = {r.job_id: r for r in db.scalars(select(UserJob).where(UserJob.user_id == user_id))}
+    jobs = {r.job_id: r for r in pipeline_repo.all_entries(db, user_id)}
     reached = {s: 0 for s in FUNNEL}; first_resp: list[float] = []
     stage_events: dict[int, list[JobEvent]] = {}
-    for e in db.scalars(select(JobEvent).where(JobEvent.user_id == user_id, JobEvent.kind == "stage").order_by(JobEvent.at)): stage_events.setdefault(e.job_id, []).append(e)
+    for e in tracking_repo.stage_changes(db, user_id): stage_events.setdefault(e.job_id, []).append(e)
     for jid, uj in jobs.items():
         seen = {uj.stage} | {(e.meta or {}).get("to") for e in stage_events.get(jid, [])}
         best = max((RANK[s] for s in seen if s in RANK), default=-1)
@@ -74,22 +74,20 @@ def stats(db: Session, user_id, days: int = 30) -> dict:
 
 
 def follow_ups(db: Session, user_id, days: int = 14) -> list[dict]:
-    rows = db.execute(select(UserJob, Job).join(Job, Job.id == UserJob.job_id).where(UserJob.user_id == user_id, UserJob.follow_up_at.is_not(None), UserJob.follow_up_at <= now() + dt.timedelta(days=days)).order_by(UserJob.follow_up_at)).all()
+    rows = pipeline_repo.follow_ups_until(db, user_id, now() + dt.timedelta(days=days))
     return [{"job_id": j.id, "title": j.title, "company": j.company.name, "stage": u.stage, "at": u.follow_up_at, "note": u.follow_up_note, "overdue": u.follow_up_at <= now()} for u, j in rows]
 
 
 def notify_due(db: Session) -> int:
     """Worker: one in-app reminder per follow-up that has come due (the follow-up date is cleared from 'due' by notifying once per date)."""
     n = 0
-    for uj, j in db.execute(select(UserJob, Job).join(Job, Job.id == UserJob.job_id).where(UserJob.follow_up_at.is_not(None), UserJob.follow_up_at <= now())).all():
+    for uj, j in pipeline_repo.follow_ups_due(db, now()):
         key = uj.follow_up_at.isoformat()
-        dup = db.scalar(select(Notification.id).where(Notification.user_id == uj.user_id, Notification.kind == "follow_up", Notification.data["job_id"].astext == str(j.id), Notification.data["due"].astext == key).limit(1))
-        if dup: continue
+        if notifications_repo.follow_up_sent(db, uj.user_id, j.id, key): continue
         db.add(Notification(user_id=uj.user_id, kind="follow_up", title=f"Follow up: {j.title}", body=uj.follow_up_note or f"Time to check in with {j.company.name}.", data={"job_id": j.id, "due": key})); n += 1
     if n: db.commit()
     return n
 
 
 def open_task_count(db: Session, user_id) -> int:
-    from app.models import JobTask
-    return db.scalar(select(func.count()).select_from(JobTask).where(JobTask.user_id == user_id, JobTask.done_at.is_(None))) or 0
+    return tracking_repo.open_task_count(db, user_id)

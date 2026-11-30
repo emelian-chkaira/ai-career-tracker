@@ -1,8 +1,8 @@
 import re
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 from app.crawler import scoring, thresholds, search as onto
-from app.models import Job, User, UserJob, JobScore
+from app.models import Job, User
+from app.repositories import fit as fit_repo, jobs as jobs_repo, pipeline as pipeline_repo
 from app.schemas.jobs import JobOut, CompanyMini, SearchOut
 from . import search_service as ss, fit_service as fs
 from .tracking_service import STAGES
@@ -64,8 +64,7 @@ def _snippets(db: Session, ids: list[int], q: str) -> dict[int, str]:
     pq = ss.parse_query(q); words = [w for g in onto.parse(pq["text"]) for w in g["strong"][:3]] + pq["phrases"]
     if not words or not ids: return {}
     tsq = " OR ".join(f'"{w}"' for w in dict.fromkeys(words) if w.strip())[:300]
-    rows = db.execute(text("SELECT id, ts_headline('english', left(coalesce(description,''), 4000), websearch_to_tsquery('english', :q), 'MaxWords=32,MinWords=14,StartSel=<mark>,StopSel=</mark>,ShortWord=2') FROM jobs WHERE id = ANY(:ids)"), {"q": tsq, "ids": ids}).all()
-    return {r[0]: r[1] for r in rows}
+    return jobs_repo.headlines(db, ids, tsq)
 
 
 def search(db: Session, p: ss.SearchParams, user: User | None = None) -> SearchOut:
@@ -75,25 +74,25 @@ def search(db: Session, p: ss.SearchParams, user: User | None = None) -> SearchO
     res["info"]["profile"] = applied
     ids = res["ids"]
     if user and not p.company_id:                        # already applied for: it lives in the Pipeline, not in the lists to browse (a company's page still shows all)
-        done = set(db.scalars(select(UserJob.job_id).where(UserJob.user_id == user.id, UserJob.stage.in_(APPLIED_OR_LATER))))
+        done = pipeline_repo.job_ids_in_stages(db, user.id, APPLIED_OR_LATER)
         if done: ids = [i for i in ids if i not in done]
     if res["sort"] == "fit" and user:                    # personalised order: needs the candidate rows
-        cand = db.scalars(select(Job).where(Job.id.in_(ids[:1500])).options(selectinload(Job.company))).all()
+        cand = jobs_repo.by_ids_with_company(db, ids[:1500]).all()
         fits = {j.id: scoring.fit(j.title, j.description or "", j.location or "", j.job_type, j.language, user.profile, j.sector)[0] for j in cand}
         ids = sorted(ids[:1500], key=lambda i: -fits.get(i, 0)) + ids[1500:]
     if res["sort"] == "best" and user:                   # one "match" order: the AI score; jobs the AI has not read yet count at 60% of the instant estimate
-        cand = db.scalars(select(Job).where(Job.id.in_(ids[:1500])).options(selectinload(Job.company))).all()
-        sc = {r.job_id: r.score for r in db.scalars(select(JobScore).where(JobScore.user_id == user.id, JobScore.job_id.in_(ids[:1500])))}
+        cand = jobs_repo.by_ids_with_company(db, ids[:1500]).all()
+        sc = {r.job_id: r.score for r in fit_repo.scores(db, user.id, ids[:1500])}
         best = {j.id: sc[j.id] if j.id in sc else 0.6 * scoring.fit(j.title, j.description or "", j.location or "", j.job_type, j.language, user.profile, j.sector)[0] for j in cand}   # an unscored job is only a guess: it ranks below an AI-confirmed good one
         ids = sorted(ids[:1500], key=lambda i: -best.get(i, 0)) + ids[1500:]
     if res["sort"] == "ai_fit" and user:                 # AI-scored jobs first (best first), unscored ones keep their order
-        sc = {r.job_id: r.score for r in db.scalars(select(JobScore).where(JobScore.user_id == user.id, JobScore.job_id.in_(ids[:3000])))}
+        sc = {r.job_id: r.score for r in fit_repo.scores(db, user.id, ids[:3000])}
         ids = sorted(ids[:3000], key=lambda i: -sc.get(i, -1)) + ids[3000:]
     total = len(ids)
     page_ids = ids[(p.page - 1) * p.limit: p.page * p.limit]
-    jobs = {j.id: j for j in db.scalars(select(Job).where(Job.id.in_(page_ids)).options(selectinload(Job.company), selectinload(Job.skills)))}
+    jobs = {j.id: j for j in jobs_repo.by_ids_with_details(db, page_ids)}
     stages = {}
-    if user and page_ids: stages = {r.job_id: r.stage for r in db.scalars(select(UserJob).where(UserJob.user_id == user.id, UserJob.job_id.in_(page_ids)))}
+    if user and page_ids: stages = pipeline_repo.stages_of(db, user.id, page_ids)
     ai = {i: fs.out(r) for i, r in fs.scores_for(db, user.id, page_ids).items()} if user and page_ids else {}
     snips = _snippets(db, page_ids, p.q) if p.q.strip() and res["info"]["groups"] else {}
     items = [to_out(jobs[i], user, stages, res["relevance"].get(i), res["matched"].get(i), snips.get(i) or None, ai=ai.get(i)) for i in page_ids if i in jobs]

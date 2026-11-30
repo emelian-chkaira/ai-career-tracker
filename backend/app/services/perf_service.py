@@ -3,11 +3,11 @@
 Defaults come from the environment (CAREERS_BROWSER_SLOTS, CAREERS_SCAN_THREADS). The Crawler page can override them; the overrides live in the
 kv table and the worker re-reads them every few seconds, so a change needs no restart. (Browser windows already open finish their page first.)"""
 import json, time
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models import KV
+from app.repositories import kv as kv_repo
 
 KEY = "crawler_perf"
 MAX_SLOTS = 12
@@ -24,7 +24,7 @@ def current() -> dict:
     if time.time() - _cache["at"] < 5 and _cache["v"] is not None: return _cache["v"]
     v = defaults()
     try:
-        with SessionLocal() as db: raw = db.scalar(select(KV.v).where(KV.k == KEY))
+        with SessionLocal() as db: raw = kv_repo.value(db, KEY)
         if raw: v.update({k: x for k, x in json.loads(raw).items() if k in v})
     except Exception: pass
     _cache.update(at=time.time(), v=v); return v

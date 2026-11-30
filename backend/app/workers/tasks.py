@@ -2,10 +2,10 @@
 import re, time, logging
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
-from sqlalchemy import select, func
 from app.core.config import settings
 from app.core.db import SessionLocal
-from app.models import Company, Job, Task
+from app.models import Company, Task
+from app.repositories import crawl as crawl_repo, sponsors as sponsors_repo
 from app.services import ingest_service as ing, sponsor_service, task_service
 from app.crawler import free_discovery, wikidata, seed, clusters, nl, discovery, search as onto
 import threading
@@ -41,7 +41,7 @@ def scan_ids(t: Task, db, ids: list[int]):
     from app.services import perf_service
     perf = perf_service.current()
     if perf["ats_first"] and ids:                                              # employers with a job-system feed answer in a second: do them first
-        fast = set(db.scalars(select(Company.id).where(Company.id.in_(ids), Company.ats_slug.is_not(None))))
+        fast = crawl_repo.ids_with_job_system(db, ids)
         ids = sorted(ids, key=lambda i: i not in fast)
     task_service.progress(db, t, total=len(ids), done=0, new_jobs=0)
     def one(cid):
@@ -60,10 +60,7 @@ def scan_ids(t: Task, db, ids: list[int]):
 
 
 def scan_all(t, db, unscanned=False, due=False):
-    q = select(Company.id).where((Company.website.is_not(None)) | (Company.ats_slug.is_not(None)), Company.ats.is_(None) | ~Company.ats.like("board:%"))
-    if unscanned: q = q.where(Company.last_scan.is_(None))
-    if due: q = q.where(Company.next_scan.is_(None) | (Company.next_scan <= dt.datetime.now(dt.timezone.utc)))
-    scan_ids(t, db, list(db.scalars(q)))
+    scan_ids(t, db, crawl_repo.readable_ids(db, unscanned=unscanned, due_before=dt.datetime.now(dt.timezone.utc) if due else None))
 
 
 def scan_company(t, db):
@@ -76,7 +73,7 @@ def discover(t, db):
         n = 0
         for name, site in items:
             if not name or re.fullmatch(r"Q\d+", name): continue
-            if not db.scalar(select(Company.id).where(Company.name == name)): n += 1
+            if not crawl_repo.company_exists(db, name): n += 1
             ing.add_company(db, name, website=site)
         db.commit(); logs.append(f"{src}: {len(items)} found, {n} new"); task_service.progress(db, t, log=logs)
     for n in seed.SEED + nl.TECH_COMPANIES: ing.add_company(db, n)
@@ -106,7 +103,7 @@ def discover_country(t, db):
         for it in items:
             nm, site, city = (it + (None,))[:3]
             if not nm or re.fullmatch(r"Q\d+", nm): continue
-            new = not db.scalar(select(Company.id).where(Company.name == nm))
+            new = not crawl_repo.company_exists(db, nm)
             c = ing.add_company(db, nm, website=site, city=city, source=f"{src} ({code})"[:60])
             if new:
                 n += 1
@@ -143,7 +140,7 @@ def dedupe_jobs(t, db):
 
 
 def logos(t, db):
-    ids = list(db.scalars(select(Company.id).where(Company.website.is_not(None), (Company.logo.is_(None)) | (Company.description.is_(None)))))
+    ids = crawl_repo.ids_missing_logo_or_text(db)
     task_service.progress(db, t, total=len(ids), done=0)
     def one(i):
         if _halted(t): return
@@ -162,21 +159,20 @@ def live_search(t, db, budget=90):
     for k in cl[:4]:
         for e in clusters.C[k][1]:
             n, w = clusters.parse(e); pri.append(ing.add_company(db, n, website=w).id)
-    from app.models import Sponsor
     words = [w for w in re.findall(r"[a-z0-9]{4,}", q.lower()) if w not in ("developer", "engineer", "senior", "junior", "intern", "internship", "software")]
     from app.crawler.text import norm
     for w in words[:3]:
-        pri += list(db.scalars(select(Company.id).where(Company.name.ilike(f"%{w}%"))))
-        for s in db.scalars(select(Sponsor).where(Sponsor.name_norm.like(f"%{norm(w)}%")).limit(25)): pri.append(ing.add_company(db, s.name, kvk=s.kvk).id)
+        pri += crawl_repo.company_ids_named_like(db, w)
+        for s in sponsors_repo.name_contains(db, norm(w)): pri.append(ing.add_company(db, s.name, kvk=s.kvk).id)
     try:
         for name, site in free_discovery.wikipedia_search(q): pri.append(ing.add_company(db, name, website=site).id)
     except Exception: pass
     db.commit()
     import datetime as dt
     cut = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=30)
-    rest = list(db.scalars(select(Company.id).order_by(Company.last_scan.asc().nullsfirst()).limit(2000)))
+    rest = crawl_repo.ids_least_recently_read(db)
     order = list(dict.fromkeys(pri + rest))
-    fresh = {i for i, ls in db.execute(select(Company.id, Company.last_scan)) if ls and ls > cut}
+    fresh = {i for i, ls in crawl_repo.last_scans(db) if ls and ls > cut}
     todo = [i for i in order if i not in fresh][:400]
     task_service.progress(db, t, stage="reading company career sites", total=len(todo))
     state = {"done": 0, "new_jobs": 0}
@@ -195,8 +191,8 @@ def census(t, db, ats_list=None):
     """Discover companies through the ATS platforms they use (crt.sh hostnames -> public ATS API -> keep NL tech employers)."""
     from app.crawler import ats_census
     ats_list = ats_list or list(ats_census.DOMAINS)
-    known = {(c.ats, c.ats_slug) for c in db.scalars(select(Company).where(Company.ats_slug.is_not(None)))}
-    names = {n.lower() for n in db.scalars(select(Company.name))}
+    known = crawl_repo.known_job_systems(db)
+    names = crawl_repo.company_names_lower(db)
     work = []
     for ats in ats_list:
         slugs = set()
@@ -221,7 +217,7 @@ def census(t, db, ats_list=None):
                     c = ing.add_company(d2, name, source=f"census:{ats}")
                     c.ats, c.ats_slug, c.resolved_via = ats, slug, "census"
                     n = ing.store_jobs(d2, c, jobs)
-                    tech = d2.scalar(select(func.count()).select_from(Job).where(Job.company_id == c.id, Job.category == "tech"))
+                    tech = crawl_repo.count_tech(d2, c.id)
                     if not tech: d2.delete(c); d2.commit()
                     else:
                         c.last_scan = ing.now(); c.scan_note = f"census {ats} ({n} postings)"; c.next_scan = ing.now() + dt.timedelta(hours=12); d2.commit()
@@ -244,7 +240,7 @@ def broad_sources(t, db):
             items = fn(); n = 0
             for name, site in items:
                 if not name or re.fullmatch(r"Q\d+", name): continue
-                if not db.scalar(select(Company.id).where(Company.name == name)): n += 1
+                if not crawl_repo.company_exists(db, name): n += 1
                 ing.add_company(db, name, website=site, source=src[:60])
             db.commit(); logs.append(f"{src}: {len(items)} found, {n} new")
         except Exception as e: logs.append(f"{src}: failed ({e})")
@@ -253,8 +249,7 @@ def broad_sources(t, db):
 
 def internships(t, db):
     """Internship-focused sweep: read every company's student/stage/graduate pages (wide path list + werkenbij/careers/jobs subdomains)."""
-    ids = list(db.execute(select(Company.id).where(Company.website.is_not(None), ~Company.ats.like("board:%") | Company.ats.is_(None))
-                          .order_by(Company.id.in_(select(Job.company_id).where(Job.status == "open")).desc(), Company.id)).scalars())
+    ids = crawl_repo.ids_for_student_pages(db)
     state = {"total": len(ids), "done": 0, "new_jobs": 0, "new_internships": 0, "companies_with_new": 0}
     task_service.progress(db, t, **state)
     def one(cid):
@@ -262,13 +257,12 @@ def internships(t, db):
         try:
             with SessionLocal() as d2:
                 c = d2.get(Company, cid)
-                have = set(d2.scalars(select(Job.url).where(Job.company_id == cid)))
+                have = crawl_repo.job_urls(d2, cid)
                 found = discovery.scan_student_pages(c.website, "", "", have)
                 if found:
-                    interns = select(func.count()).select_from(Job).where(Job.company_id == cid, Job.job_type.in_(("internship", "traineeship")))
-                    before = d2.scalar(interns)
+                    before = crawl_repo.count_student_jobs(d2, cid)
                     n = ing.store_jobs(d2, c, found, expire=False); d2.commit()
-                    if n: state["new_jobs"] += n; state["companies_with_new"] += 1; state["new_internships"] += max(0, d2.scalar(interns) - before)
+                    if n: state["new_jobs"] += n; state["companies_with_new"] += 1; state["new_internships"] += max(0, crawl_repo.count_student_jobs(d2, cid) - before)
         except Exception as e: log.warning("internships %s: %s", cid, e)
         state["done"] += 1
         if state["done"] % 20 == 0:

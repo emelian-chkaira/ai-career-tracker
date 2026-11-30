@@ -3,9 +3,9 @@
 An AI model (any provider from llm_service) reads each message and returns the category, company, role and dates.
 A cheap keyword pre-filter only decides which messages are worth sending to the model at all (it never classifies anything)."""
 import re, time, datetime as dt
-from sqlalchemy import select, text
 from sqlalchemy.orm import Session
-from app.models import MailEvent, Company, Job, UserJob
+from app.models import MailEvent, Job, UserJob
+from app.repositories import jobs as jobs_repo, mail as mail_repo, pipeline as pipeline_repo, tracking as tracking_repo
 from . import llm_service as llm
 
 CATEGORIES = ("application_received", "interview_invite", "assessment", "offer", "rejection", "recruiter_outreach")
@@ -51,16 +51,16 @@ def link(db: Session, user_id, res: dict, sender_addr: str = "") -> tuple[int | 
     cid = None
     n = _norm(res.get("company"))
     if n and len(n) >= 3:
-        rows = db.execute(text("SELECT id, name FROM companies")).all() if False else db.execute(select(Company.id, Company.name).where(Company.name.ilike(f"%{res['company'][:40]}%")).limit(25)).all()
+        rows = mail_repo.companies_named_like(db, res['company'][:40])
         best = sorted(rows, key=lambda r: (_norm(r[1]) != n, abs(len(_norm(r[1])) - len(n))))
         if best: cid = best[0][0]
     if not cid and sender_addr and "@" in sender_addr:
         dom = sender_addr.split("@")[1].split(".")[-2] if sender_addr.count(".") else ""
         if len(dom) >= 4:
-            r = db.scalar(select(Company.id).where(Company.website.ilike(f"%{dom}%")).limit(1))
+            r = mail_repo.company_by_domain(db, dom)
             cid = r or cid
     if not cid: return None, None
-    jobs = db.execute(select(Job.id, Job.title).join(UserJob, UserJob.job_id == Job.id).where(UserJob.user_id == user_id, Job.company_id == cid)).all()
+    jobs = pipeline_repo.jobs_at_company(db, user_id, cid)
     if not jobs: return cid, None
     want = _words(res.get("role"))
     if not want: return cid, (jobs[0][0] if len(jobs) == 1 else None)       # the e-mail names no role: only an unambiguous job
@@ -80,7 +80,7 @@ def add_applied_job(db: Session, user_id, ev: MailEvent) -> int | None:
     """You applied for a role the crawler never collected: keep it in the pipeline anyway. Stored as a closed entry, so it never shows up in search."""
     if ev.job_id or ev.category != "application_received" or not ev.company_id or not _words(ev.role): return ev.job_id
     url = f"email://{user_id}/{ev.company_id}/{_norm(ev.role)}"
-    j = db.scalar(select(Job).where(Job.url == url))
+    j = jobs_repo.by_url(db, url)
     if not j:
         j = Job(company_id=ev.company_id, title=ev.role, location=ev.location, url=url, source="email", status="expired"); db.add(j); db.flush()
     ev.job_id = j.id; return j.id
@@ -90,7 +90,7 @@ def process(db: Session, user_id, cfg: llm.Cfg, mails: list[dict], account_id: i
     """Classify messages and store the extracted facts as MailEvents (new ones only). Returns counters."""
     if not cfg.configured: raise RuntimeError("Choose an AI model first: open the web app, Inbox, AI model.")
     stats = dict(scanned=0, skipped=0, found=0, duplicate=0, ai_failed=0, auto_applied=0); fails = 0
-    known = {r[0] for r in db.execute(select(MailEvent.message_id).where(MailEvent.user_id == user_id))}
+    known = mail_repo.known_message_ids(db, user_id)
     last = 0.0
     for i, m in enumerate(mails):
         stats["scanned"] += 1
@@ -129,10 +129,9 @@ def apply_stage(db: Session, user_id, ev: MailEvent, job_id: int | None = None) 
 def undo_auto(db: Session, user_id, ev: MailEvent) -> str | None:
     """Revert an automatically applied e-mail: put the job back where it was before that e-mail moved it. Returns the restored stage."""
     from . import tracking_service as ts
-    from app.models import JobEvent
     ev.status = "new"
     if not ev.job_id: return None
-    last = next((e for e in db.scalars(select(JobEvent).where(JobEvent.user_id == user_id, JobEvent.job_id == ev.job_id, JobEvent.kind == "stage").order_by(JobEvent.at.desc(), JobEvent.id.desc()))
+    last = next((e for e in tracking_repo.job_stage_changes(db, user_id, ev.job_id)
                  if (e.meta or {}).get("source") == "email"), None)
     uj = db.get(UserJob, (user_id, ev.job_id))
     if not last or not uj or uj.stage != (last.meta or {}).get("to"): return uj.stage if uj else None

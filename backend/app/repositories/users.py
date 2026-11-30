@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.models import RefreshToken, User
+from app.models import AuthToken, RefreshToken, User
 
 
 def any_exists(db: Session) -> bool:
@@ -37,3 +37,37 @@ def revoke_tokens(db: Session, user_id: uuid.UUID, family: str | None = None) ->
     if family is not None:
         where.append(RefreshToken.family == family)
     db.execute(update(RefreshToken).where(*where).values(revoked=True))
+
+
+def by_email(db: Session, email: str) -> User | None:
+    return db.scalar(select(User).where(User.email == email))
+
+
+def by_firebase_uid(db: Session, uid: str) -> User | None:
+    return db.scalar(select(User).where(User.firebase_uid == uid))
+
+
+def admin_exists(db: Session) -> bool:
+    return bool(db.scalar(select(User.id).where(User.role == "admin").limit(1)))
+
+
+def active(db: Session):
+    return db.scalars(select(User).where(User.is_active.is_(True)))
+
+
+# ------------------------------------------------------------------ sign-in sessions and one-time links
+def refresh_token(db: Session, token_hash: str) -> RefreshToken | None:
+    return db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+
+
+def revoke_family(db: Session, family: uuid.UUID) -> None:
+    db.execute(update(RefreshToken).where(RefreshToken.family == family).values(revoked=True))
+
+
+def retire_auth_tokens(db: Session, user_id: uuid.UUID, kind: str, at: dt.datetime) -> None:
+    """Mark every unused link of this kind as used: only the newest one works."""
+    db.execute(update(AuthToken).where(AuthToken.user_id == user_id, AuthToken.kind == kind, AuthToken.used_at.is_(None)).values(used_at=at))
+
+
+def auth_token(db: Session, token_hash: str, kind: str) -> AuthToken | None:
+    return db.scalar(select(AuthToken).where(AuthToken.token_hash == token_hash, AuthToken.kind == kind))

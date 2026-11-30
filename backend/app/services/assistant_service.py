@@ -3,9 +3,9 @@
 Typical uses: draft a cover letter or an answer to an application question, prepare for the interview, think through an offer.
 Everything it is given is fenced as data. The history is trimmed, every call needs the user's consent for an external model, and the
 system prompt tells it to use only facts from the CV and to say so when something is missing."""
-from sqlalchemy import select, delete
 from sqlalchemy.orm import Session
-from app.models import Job, JobChatMessage, JobEvent, MailEvent, User, UserJob
+from app.models import Job, JobChatMessage, User, UserJob
+from app.repositories import chat as chat_repo, mail as mail_repo, tracking as tracking_repo
 from . import fit_service as fs, llm_service as llm
 from .ai_cfg import style_block
 
@@ -25,18 +25,18 @@ def context(db: Session, user: User, job: Job, parts: dict) -> str:
         if cv: out.append(f"<cv>\n{fs.cv_digest(cv, user.profile)}\n</cv>")
     uj = db.get(UserJob, (user.id, job.id))
     if parts.get("notes", True) and uj:
-        evs = db.scalars(select(JobEvent).where(JobEvent.user_id == user.id, JobEvent.job_id == job.id, JobEvent.kind != "stage").order_by(JobEvent.at.desc()).limit(10)).all()
+        evs = tracking_repo.recent_notes(db, user.id, job.id)
         notes = ((f"Notes: {uj.notes}\n" if uj.notes else "") + (f"Contact: {uj.contact}\n" if uj.contact else "") + (f"Stage: {uj.stage}\n" if uj.stage else "")
                  + "".join(f"- {e.kind}: {e.title}{(' — ' + e.body) if e.body else ''}\n" for e in evs)).strip()
         if notes: out.append(f"<notes>\n{notes[:3000]}\n</notes>")
     if parts.get("emails", True):
-        mails = db.scalars(select(MailEvent).where(MailEvent.user_id == user.id, MailEvent.job_id == job.id).order_by(MailEvent.received_at.desc()).limit(6)).all()
+        mails = mail_repo.recent_for_job(db, user.id, job.id)
         if mails: out.append("<emails>\n" + "\n".join(f"- {m.category}: {m.subject or ''} — {m.summary or ''} ({m.event_date or ''})" for m in mails)[:2500] + "\n</emails>")
     return "\n\n".join(out)
 
 
 def history(db: Session, user: User, job_id: int) -> list[JobChatMessage]:
-    return list(db.scalars(select(JobChatMessage).where(JobChatMessage.user_id == user.id, JobChatMessage.job_id == job_id).order_by(JobChatMessage.at, JobChatMessage.id)))
+    return chat_repo.messages(db, user.id, job_id)
 
 
 def out(m: JobChatMessage) -> dict: return {"id": m.id, "role": m.role, "content": m.content, "model": m.model, "at": m.at}
@@ -55,4 +55,4 @@ def ask(db: Session, user: User, job: Job, cfg: llm.Cfg, message: str, parts: di
 
 
 def clear(db: Session, user: User, job_id: int):
-    db.execute(delete(JobChatMessage).where(JobChatMessage.user_id == user.id, JobChatMessage.job_id == job_id)); db.commit()
+    chat_repo.clear(db, user.id, job_id); db.commit()

@@ -5,11 +5,11 @@ plan()   -> which boards, which search terms (and why each term is there), which
 health() -> per board: last success, last error, jobs found, and a cool-down after a block (rest first, ask again later).
 run()    -> executes a plan, one board at a time, skipping boards that are resting, and reports per search and per board."""
 import datetime as dt, json, re
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.crawler import boards, places, sectors
-from app.models import KV, User, Company
+from app.models import KV, Company
+from app.repositories import users as users_repo
 from . import policy_service
 
 KEY = "board_health"
@@ -63,7 +63,7 @@ def configured() -> list[str]:
 def default_terms(db: Session) -> list[dict]:
     """Search terms with their origin: titles people typed in their preferences first, then the preset titles of the fields they chose."""
     typed: dict[str, int] = {}; preset: dict[str, set] = {}
-    for u in db.scalars(select(User).where(User.is_active.is_(True))):
+    for u in users_repo.active(db):
         pr = u.profile or {}
         for t in pr.get("titles") or []:
             k = t.strip()

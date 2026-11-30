@@ -1,18 +1,18 @@
 """E-mail verification and password reset: single-use hashed tokens, mails queued in the outbox and sent right away."""
 import hashlib, secrets, datetime as dt
 from app.core.errors import AppError
-from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core import security
-from app.models import User, AuthToken, EmailOutbox, RefreshToken
+from app.models import User, AuthToken, EmailOutbox
+from app.repositories import users as users_repo
 
 now = lambda: dt.datetime.now(dt.timezone.utc)
 _h = lambda t: hashlib.sha256(t.encode()).hexdigest()
 
 
 def _issue(db: Session, user: User, kind: str, ttl: dt.timedelta) -> str:
-    db.execute(update(AuthToken).where(AuthToken.user_id == user.id, AuthToken.kind == kind, AuthToken.used_at.is_(None)).values(used_at=now()))   # only the newest link works
+    users_repo.retire_auth_tokens(db, user.id, kind, now())                      # only the newest link works
     raw = secrets.token_urlsafe(32)
     db.add(AuthToken(user_id=user.id, kind=kind, token_hash=_h(raw), expires_at=now() + ttl)); db.flush()
     return raw
@@ -34,7 +34,7 @@ def send_verification(db: Session, user: User):
 
 def send_reset(db: Session, email: str):
     """Always silent about whether the account exists (no user enumeration)."""
-    u = db.scalar(select(User).where(User.email == email.strip().lower()))
+    u = users_repo.by_email(db, email.strip().lower())
     if not u or not u.is_active: return
     raw = _issue(db, u, "reset", dt.timedelta(minutes=settings.reset_ttl_min))
     _mail(db, u.email, "Reset your AI Career Tracker password", f"Use this link within {settings.reset_ttl_min} minutes to choose a new password. If you did not ask for it, ignore this email.", "Choose a new password", f"{settings.public_url}/reset?token={raw}")
@@ -42,7 +42,7 @@ def send_reset(db: Session, email: str):
 
 
 def _consume(db: Session, raw: str, kind: str) -> User:
-    t = db.scalar(select(AuthToken).where(AuthToken.token_hash == _h(raw), AuthToken.kind == kind))
+    t = users_repo.auth_token(db, _h(raw), kind)
     if not t or t.used_at or t.expires_at < now(): raise AppError(400, "this link is invalid or has expired")
     t.used_at = now(); u = db.get(User, t.user_id)
     if not u or not u.is_active: raise AppError(400, "this link is invalid or has expired")
@@ -57,5 +57,5 @@ def reset(db: Session, raw: str, new_password: str):
     u = _consume(db, raw, "reset")
     u.password_hash = security.hash_password(new_password)
     if not u.email_verified_at: u.email_verified_at = now()                      # proves control of the mailbox
-    db.execute(update(RefreshToken).where(RefreshToken.user_id == u.id).values(revoked=True))   # sign out everywhere
+    users_repo.revoke_tokens(db, u.id)                                          # sign out everywhere
     db.commit()

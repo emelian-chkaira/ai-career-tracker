@@ -5,10 +5,10 @@ The schedule is stored in the kv table (key "crawl_schedule") and re-read by the
 Only the automatic refresh follows it; tasks someone starts from the Crawler page always run."""
 import datetime as dt, json, os, re, socket, time
 from zoneinfo import ZoneInfo
-from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 from app.core.db import SessionLocal
 from app.models import KV
+from app.repositories import kv as kv_repo
 
 KEY = "crawl_schedule"
 BEAT, OLD_BEAT, LEAD = "worker:", "worker_heartbeat", "worker_lead"     # one row per worker; OLD_BEAT is what workers before 2026-11 wrote
@@ -84,12 +84,12 @@ def beat(db: Session, state: str, inflight: int, task: str | None = None, note: 
 
 def forget(db: Session, wid: str | None = None):
     """A worker that stops cleanly leaves the list at once."""
-    db.execute(text("DELETE FROM kv WHERE k = :k"), {"k": BEAT + (wid or worker_id())}); db.commit()
+    kv_repo.delete_key(db, BEAT + (wid or worker_id())); db.commit()
 
 
 def _beats(db: Session) -> list[dict]:
     out = []
-    for r in db.scalars(select(KV).where(or_(KV.k.like(BEAT + "%"), KV.k == OLD_BEAT)).execution_options(populate_existing=True)):
+    for r in kv_repo.heartbeats(db, BEAT, OLD_BEAT):
         try: b = json.loads(r.v or "")
         except ValueError: continue
         if r.k == OLD_BEAT:                                                    # an older worker still running: it only names its task in the note
@@ -107,7 +107,7 @@ def workers(db: Session) -> list[dict]:
 
 def prune(db: Session):
     cut = time.time() - FORGET
-    db.execute(text("DELETE FROM kv WHERE (k LIKE :p OR k = :o) AND (v::json->>'at')::float < :cut"), {"p": BEAT + "%", "o": OLD_BEAT, "cut": cut}); db.commit()
+    kv_repo.prune_heartbeats(db, BEAT, OLD_BEAT, cut); db.commit()
 
 
 # ------------------------------------------------------------------ lead: the one worker that runs the automatic work
@@ -115,15 +115,13 @@ def take_lead(db: Session, wid: str | None = None) -> bool:
     """Take or renew the lead. Only one worker holds it; it passes on when the holder releases it or is silent for a minute.
     The lead alone starts automatic company scans, alerts, e-mails, embeddings and the daily clean-up, so nothing happens twice."""
     wid = wid or worker_id(); now = time.time()
-    row = db.execute(text("""INSERT INTO kv (k, v) VALUES (:k, :v)
-        ON CONFLICT (k) DO UPDATE SET v = excluded.v WHERE kv.v::json->>'id' = :id OR (kv.v::json->>'at')::float < :stale RETURNING k"""),
-        {"k": LEAD, "v": json.dumps({"id": wid, "at": now}), "id": wid, "stale": now - SILENT}).first()
+    leading = kv_repo.take_lead(db, LEAD, wid, now, now - SILENT)
     db.commit()
-    return row is not None
+    return leading
 
 
 def release_lead(db: Session, wid: str | None = None):
-    db.execute(text("DELETE FROM kv WHERE k = :k AND v::json->>'id' = :id"), {"k": LEAD, "id": wid or worker_id()}); db.commit()
+    kv_repo.release_lead(db, LEAD, wid or worker_id()); db.commit()
 
 
 def status(db: Session) -> dict:

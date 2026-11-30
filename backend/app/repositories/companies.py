@@ -1,5 +1,5 @@
 """The public company directory."""
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.models import Company, Job
@@ -24,3 +24,8 @@ def directory(db: Session, q: str, city: str, hiring: bool, sponsor: bool, page:
 
 def open_job_count(db: Session, company_id: int) -> int:
     return db.scalar(select(func.count()).select_from(Job).where(Job.company_id == company_id, Job.status == "open"))
+
+
+def hiring_countries_count(db: Session, codes: list[str]) -> dict[str, int]:
+    """Known employers per country."""
+    return dict(db.execute(text("SELECT country, count(*) FROM companies WHERE country = ANY(:c) GROUP BY 1"), {"c": codes}).all())

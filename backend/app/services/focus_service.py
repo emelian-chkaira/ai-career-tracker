@@ -6,11 +6,10 @@ Every account says what it looks for (sectors chosen in setup, job titles, skill
 The crawler collects the union over all active accounts, so a mobile developer gets mobile and software jobs, an architect gets architecture jobs,
 and neither gets accountants. An install with no profiles yet collects everything. Read-only: nothing here is written to the database."""
 import time
-from sqlalchemy import select
 from app.core.db import SessionLocal
 from app.crawler import domains, sectors
 from app.cvtools import cv as cvmod
-from app.models import User
+from app.repositories import users as users_repo
 
 _cache: dict = {"at": 0.0, "v": None}
 TTL = 120
@@ -53,7 +52,7 @@ def derive() -> dict:
     secs: set[str] = set(); doms: set[str] = set(); n = 0; tech_open = False
     try:
         with SessionLocal() as db:
-            for u in db.scalars(select(User).where(User.is_active.is_(True))):
+            for u in users_repo.active(db):
                 s, d, ok = signal(u.profile, _cv_of(db, u))
                 if not ok: continue
                 n += 1; secs |= s

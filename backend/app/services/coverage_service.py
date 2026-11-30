@@ -7,11 +7,11 @@ country is, so the page can say "collecting jobs in the UAE, new ones appear as 
 Only when the crawler is open to users (CAREERS_OPEN_CRAWLER, the self-hosted default) or the user is an admin; otherwise the
 countries are just remembered as requested and an admin turns them on from the Crawler page."""
 import datetime as dt
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.crawler import places
 from app.models import User
+from app.repositories import companies as companies_repo, crawl_stats as stats_repo
 from . import policy_service, task_service, schedule_service
 
 ENOUGH_EMPLOYERS = 40          # below this many known employers in a country, look for more
@@ -25,12 +25,11 @@ def wanted_countries(profile: dict) -> list[str]:
 
 
 def _employers(db: Session, codes: list[str]) -> dict[str, int]:
-    return dict(db.execute(text("SELECT country, count(*) FROM companies WHERE country = ANY(:c) GROUP BY 1"), {"c": codes}).all()) if codes else {}
+    return companies_repo.hiring_countries_count(db, codes) if codes else {}
 
 
 def _recent_discovery(db: Session, code: str) -> bool:
-    return bool(db.execute(text("SELECT 1 FROM tasks WHERE kind='discover_country' AND payload->>'country' = :c AND (status IN ('queued','running') OR finished_at > :since) LIMIT 1"),
-                           {"c": code, "since": dt.datetime.now(dt.timezone.utc) - REDISCOVER_AFTER}).first())
+    return stats_repo.searched_recently(db, code, dt.datetime.now(dt.timezone.utc) - REDISCOVER_AFTER)
 
 
 def ensure(db: Session, user: User, codes: list[str] | None = None) -> dict:
@@ -57,10 +56,10 @@ def report(db: Session, codes: list[str]) -> dict:
     """Per country: collected?, open jobs, known employers, employers still to read, and whether employers are being searched for now."""
     codes = [c for c in dict.fromkeys(c.upper() for c in codes) if c in places.COUNTRIES][:80]
     pol = policy_service.current(); st = schedule_service.status(db)
-    jobs = dict(db.execute(text("SELECT cc, count(*) FROM jobs, unnest(countries) cc WHERE status='open' AND cc = ANY(:c) GROUP BY 1"), {"c": codes}).all()) if codes else {}
-    rows = db.execute(text("SELECT country, count(*), count(*) FILTER (WHERE last_scan IS NULL AND (website IS NOT NULL OR ats_slug IS NOT NULL)) FROM companies WHERE country = ANY(:c) GROUP BY 1"), {"c": codes}).all() if codes else []
+    jobs = stats_repo.open_jobs_per_country(db, codes) if codes else {}
+    rows = stats_repo.employers_per_country(db, codes) if codes else []
     emp = {r[0]: (r[1], r[2]) for r in rows}
-    busy = {r[0]: r[1] for r in db.execute(text("SELECT payload->>'country', status FROM tasks WHERE kind='discover_country' AND status IN ('queued','running')")).all()}
+    busy = stats_repo.countries_being_searched(db)
     out = []
     for c in codes:
         e, pending = emp.get(c, (0, 0)); collected = not pol["countries"] or c in pol["countries"]

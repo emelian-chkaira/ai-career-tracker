@@ -2,10 +2,10 @@
 
 The older single "stored CV" (UserCv) stays the scoring default so every existing feature keeps working: the default library CV is mirrored into it."""
 import json, re
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.secretbox import seal, unseal
 from app.models import User, UserCv, UserDoc
+from app.repositories import docs as docs_repo
 from . import fit_service as fs
 
 KINDS = ("cv", "cover")
@@ -29,12 +29,12 @@ def _meta(r: UserDoc, data: dict | None = None) -> dict:
 
 
 def _rows(db: Session, user: User, kind: str) -> list[UserDoc]:
-    return list(db.scalars(select(UserDoc).where(UserDoc.user_id == user.id, UserDoc.kind == kind).order_by(UserDoc.id)))
+    return docs_repo.of_kind(db, user.id, kind)
 
 
 def _bootstrap(db: Session, user: User):
     """Accounts from before the library: turn the working copy / stored CV into the first library CV, once."""
-    if db.scalar(select(UserDoc.id).where(UserDoc.user_id == user.id, UserDoc.kind == "cv").limit(1)): return
+    if docs_repo.has_kind(db, user.id, "cv"): return
     draft = fs.get_draft(db, user); stored = fs.get_cv(db, user)
     if isinstance(draft, dict) and isinstance(draft.get("cv"), dict): data = draft
     elif stored: data = {"cv": stored, "latex": "", "source": "text"}

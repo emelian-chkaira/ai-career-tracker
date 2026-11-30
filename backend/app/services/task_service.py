@@ -1,13 +1,13 @@
 import datetime as dt, time
-from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from app.models import Task
+from app.repositories import queue as queue_repo
 
 
 def enqueue(db: Session, kind: str, payload: dict | None = None, dedupe: bool = True) -> Task:
     """Queue a task; if the same kind is already queued/running, return that one instead (idempotent triggers)."""
     if dedupe:
-        t = db.scalar(select(Task).where(Task.kind == kind, Task.status.in_(("queued", "running", "paused"))).order_by(Task.id.desc()))
+        t = queue_repo.pending(db, kind)
         if t and (payload or {}) == (t.payload or {}): return t
     t = Task(kind=kind, payload=payload or {}); db.add(t); db.commit(); return t
 
@@ -28,18 +28,17 @@ def active(db: Session) -> list[Task]:
     """Tasks a live worker is on right now (paused ones included). A task left 'running' by a worker that died does not count."""
     from . import schedule_service
     ids = [w["task_id"] for w in schedule_service.workers(db) if w.get("task_id")]
-    return list(db.scalars(select(Task).where(Task.id.in_(ids), Task.status.in_(("running", "paused"))).order_by(Task.id))) if ids else []
+    return queue_repo.working(db, ids) if ids else []
 
 
 def claim(db: Session, on_claim=None) -> Task | None:
     """Atomically take the oldest queued task that may run now. One claim at a time across all workers; a task also waits for
     an older queued task it conflicts with, so the order people asked for is kept. on_claim(task) runs inside the same transaction."""
-    db.execute(text("SELECT pg_advisory_xact_lock(hashtext('careers:claim'))"))
+    queue_repo.lock_claims(db)
     ahead = [t.kind for t in active(db)]
-    for tid, kind in db.execute(select(Task.id, Task.kind).where(Task.status == "queued").order_by(Task.id)).all():
+    for tid, kind in queue_repo.queued_kinds(db):
         if any(conflicts(kind, k) for k in ahead): ahead.append(kind); continue
-        row = db.execute(text("UPDATE tasks SET status='running', started_at=now() WHERE id = :i AND status='queued' RETURNING id"), {"i": tid}).first()
-        if not row: continue                                                          # stopped a moment ago
+        if not queue_repo.mark_running(db, tid): continue                                                          # stopped a moment ago
         t = db.get(Task, tid, populate_existing=True)
         if on_claim: on_claim(t)
         db.commit()
@@ -54,7 +53,7 @@ def waiting_reasons(db: Session) -> dict[int, dict]:
     live = schedule_service.workers(db); on = active(db)
     busy = sum(1 for w in live if w.get("task_id")); free = len(live) - busy
     ahead = list(on); out: dict[int, dict] = {}
-    for t in db.scalars(select(Task).where(Task.status == "queued").order_by(Task.id)):
+    for t in queue_repo.queued(db):
         blocker = next((x for x in ahead if conflicts(t.kind, x.kind)), None)
         if not live: out[t.id] = {"why": "no_worker"}
         elif blocker: out[t.id] = {"why": "conflict", "task_id": blocker.id, "kind": blocker.kind}

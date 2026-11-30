@@ -1,9 +1,9 @@
 """Job alerts: saved searches -> in-app notification + queued e-mail digest."""
 import datetime as dt, html
-from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models import SavedSearch, Notification, EmailOutbox, User, Job
+from app.repositories import jobs as jobs_repo, notifications as notifications_repo, saved_searches as searches_repo
 from . import search_service as ss, jobs_service
 
 FREQ = {"instant": dt.timedelta(minutes=15), "daily": dt.timedelta(hours=23), "weekly": dt.timedelta(days=6, hours=20)}
@@ -20,9 +20,8 @@ def new_matches(db: Session, s: SavedSearch, since: dt.datetime) -> list[Job]:
     p, _ = jobs_service.personalize(_params(s), db.get(User, s.user_id))          # "my feed" alerts follow the owner's profile as it is now
     ids = ss.run(db, p)["ids"]
     if not ids: return []
-    new_ids = db.execute(text("SELECT id FROM jobs WHERE id = ANY(:ids) AND first_seen > :since ORDER BY first_seen DESC"), {"ids": ids, "since": since}).scalars().all()
-    from sqlalchemy.orm import selectinload
-    return list(db.scalars(select(Job).where(Job.id.in_(new_ids[:30])).options(selectinload(Job.company)))) if new_ids else []
+    new_ids = jobs_repo.first_seen_after(db, ids, since)
+    return list(jobs_repo.by_ids_with_company(db, new_ids[:30])) if new_ids else []
 
 
 def _email(user: User, s: SavedSearch, jobs: list[Job]) -> tuple[str, str, str]:
@@ -38,7 +37,7 @@ def _email(user: User, s: SavedSearch, jobs: list[Job]) -> tuple[str, str, str]:
 def run_due(db: Session) -> int:
     """Called by the worker every few minutes. Returns the number of alerts created."""
     made = 0
-    for s in db.scalars(select(SavedSearch).where(SavedSearch.alert_frequency != "off")):
+    for s in searches_repo.with_alerts(db):
         gap = FREQ.get(s.alert_frequency, FREQ["daily"]); last = s.last_run_at or s.created_at
         if now() - last < gap: continue
         jobs = new_matches(db, s, last)
@@ -57,7 +56,7 @@ def send_outbox(db: Session, limit: int = 50) -> int:
     import smtplib
     from email.message import EmailMessage
     sent = 0
-    for m in db.scalars(select(EmailOutbox).where(EmailOutbox.status == "pending").order_by(EmailOutbox.id).limit(limit)):
+    for m in notifications_repo.pending_outbox(db, limit):
         if not settings.smtp_host: m.status, m.error = "skipped", "SMTP not configured"; continue
         try:
             msg = EmailMessage(); msg["From"], msg["To"], msg["Subject"] = settings.mail_from, m.to_email, m.subject

@@ -5,9 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from app.version import __version__
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
 from app.core.config import settings
-from app.core.db import engine
+from app.core.db import ping
 from app.core import observability, ratelimit
 from app.core.deps import client_ip
 from app.core.errors import AppError
@@ -20,10 +19,10 @@ HEADERS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Refe
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     os.makedirs(os.path.join(settings.data_dir, "logos"), exist_ok=True)
-    from sqlalchemy import text as _t                                   # mail syncs run in threads of this process: after a restart any "running" one is dead
     from app.core.db import SessionLocal
+    from app.repositories import queue as queue_repo
     with SessionLocal() as db:
-        db.execute(_t("UPDATE tasks SET status='failed', error='interrupted by a server restart: press Sync now again' WHERE kind IN ('mail_sync','fit_score') AND status='running'")); db.commit()
+        queue_repo.fail_interrupted_by_restart(db); db.commit()
     if settings.env == "prod" and settings.jwt_secret.startswith("change-me"): raise RuntimeError("CAREERS_JWT_SECRET must be set in production")
     yield
 
@@ -55,7 +54,7 @@ def healthz(): return {"ok": True}
 
 @app.get("/readyz")
 def readyz():
-    with engine.connect() as c: c.execute(text("SELECT 1"))
+    ping()
     return {"ok": True}
 
 

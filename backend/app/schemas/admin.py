@@ -1,5 +1,4 @@
 """Request bodies of /admin."""
-from sqlalchemy import text
 from pydantic import BaseModel
 
 

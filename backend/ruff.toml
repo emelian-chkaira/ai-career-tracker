@@ -1,0 +1,11 @@
+# `ruff check` finds mistakes, `ruff format` sets the layout. Both run in CI.
+line-length = 120
+target-version = "py312"
+extend-exclude = ["seed", "data"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[lint.flake8-bugbear]
+# FastAPI declares dependencies and parameters as call defaults; that is how it is meant to be used.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.File", "fastapi.Form", "fastapi.Body"]

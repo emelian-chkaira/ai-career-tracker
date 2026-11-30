@@ -5,10 +5,9 @@ Run as many workers as you like. Each takes its own queued task; one of the idle
 so scans, alerts and e-mails never happen twice. Tasks that would get in each other's way wait (task_service.conflicts)."""
 import logging, os, threading, time, traceback, signal
 from concurrent.futures import ThreadPoolExecutor
-from sqlalchemy import select, exists, text
 from app.core.db import SessionLocal
 from app.core.config import settings
-from app.models import Company, Job
+from app.repositories import crawl as crawl_repo, queue as queue_repo
 from app.services import task_service, alert_service, tracking_service, sponsor_service, maintenance_service, schedule_service
 from . import tasks, embeddings
 
@@ -65,7 +64,7 @@ def _sign_off():
     try:
         with SessionLocal() as db:
             if _now["task_id"]:
-                db.execute(text("UPDATE tasks SET status='failed', error='interrupted: the worker was stopped', finished_at=now() WHERE id=:i AND status IN ('running','paused')"), {"i": _now["task_id"]}); db.commit()
+                queue_repo.fail_stopped_worker_task(db, _now["task_id"]); db.commit()
             schedule_service.release_lead(db); schedule_service.forget(db)
     except Exception: pass
 
@@ -82,9 +81,7 @@ def _boards_due(db) -> bool:
     """Automatic board search is due when the last one (any, also started by hand) began more than CAREERS_BOARD_EVERY_HOURS ago.
     Read from the tasks table, so restarting the worker does not start a new search."""
     import datetime as dt
-    from app.models import Task
-    from sqlalchemy import func
-    last_at = db.scalar(select(func.max(Task.created_at)).where(Task.kind == "board_search"))
+    last_at = queue_repo.last_created(db, "board_search")
     return last_at is None or dt.datetime.now(dt.timezone.utc) - last_at > dt.timedelta(hours=settings.board_every_hours)
 
 
@@ -156,14 +153,8 @@ def _refresh(db):
         if now - t0 > STUCK_AFTER: log.warning("scan of company %s looks hung (>%ss); freeing its slot", cid, STUCK_AFTER); _inflight.pop(cid, None)
     free = min(POOL_SIZE, schedule_service.current()["parallel"]) - len(_inflight)
     if free <= 0: return
-    has_open = exists().where(Job.company_id == Company.id, Job.status == "open")      # companies that actually have live postings are refreshed first
-    q = select(Company.id).where((Company.website.is_not(None)) | (Company.ats_slug.is_not(None)),
-                                 Company.ats.is_(None) | ~Company.ats.like("board:%"),      # board-level sources are scanned per board, never per company (they would return instantly and clog the queue)
-                                 (Company.next_scan.is_(None)) | (Company.next_scan <= dt.datetime.now(dt.timezone.utc)))
-    if _inflight: q = q.where(Company.id.not_in(list(_inflight)))
-    fresh = list(db.scalars(q.where(Company.last_scan.is_(None)).order_by(Company.id.desc()).limit(max(1, free // 2))))     # half the slots: employers never read (new countries fill fast)
-    rest = list(db.scalars(q.where(Company.id.not_in(fresh or [-1])).order_by(has_open.desc(), Company.ats_slug.is_(None), Company.next_scan.asc().nullsfirst()).limit(free - len(fresh))))
-    for cid in _claim_companies(db, fresh + rest):
+    due = crawl_repo.due_ids(db, dt.datetime.now(dt.timezone.utc), list(_inflight), max(1, free // 2), free)     # half the slots: employers never read
+    for cid in _claim_companies(db, due):
         _inflight[cid] = time.time()
         _pool.submit(_run_scan, cid)
 
@@ -174,9 +165,7 @@ CLAIM_MINUTES = 15      # = STUCK_AFTER: a claimed company is not offered again 
 def _claim_companies(db, ids: list[int]) -> list[int]:
     """Reserve companies before reading them, so a second worker (or the next lead) never opens the same site."""
     if not ids: return []
-    got = set(db.scalars(text("""UPDATE companies SET next_scan = now() + make_interval(mins => :m) WHERE id IN (
-        SELECT id FROM companies WHERE id = ANY(:ids) AND (next_scan IS NULL OR next_scan <= now()) FOR UPDATE SKIP LOCKED) RETURNING id"""),
-        {"ids": ids, "m": CLAIM_MINUTES}))
+    got = crawl_repo.claim(db, ids, CLAIM_MINUTES)
     db.commit()
     return [i for i in ids if i in got]
 

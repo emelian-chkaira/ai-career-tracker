@@ -3,11 +3,11 @@ import secrets
 import jwt
 from app.services import auth_service
 from app.core.errors import AppError
-from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core import security
-from app.models import User, RefreshToken
+from app.models import User
+from app.repositories import users as users_repo
 from app.crawler.scoring import DEFAULT_PROFILE
 from app.services.account_service import now
 
@@ -28,12 +28,12 @@ def drop_unproven_access(db: Session, u: User) -> None:
     """Nobody had confirmed this address, so whoever created the account may not own it. Google now proves who does:
     the old password and every open session stop working. ("Forgot password" sets a new one.)"""
     u.password_hash = security.hash_password(secrets.token_urlsafe(32))
-    db.execute(update(RefreshToken).where(RefreshToken.user_id == u.id).values(revoked=True))
+    users_repo.revoke_tokens(db, u.id)
 
 
 def sign_in(db: Session, credential: str) -> User:
     c = verify_id_token(credential); email = c["email"].lower()
-    u = db.scalar(select(User).where(User.email == email))
+    u = users_repo.by_email(db, email)
     if u:
         if not u.is_active: raise AppError(401, "account disabled")
         if not u.email_verified: drop_unproven_access(db, u)

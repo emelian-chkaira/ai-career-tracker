@@ -85,3 +85,22 @@ def syncs(db: Session, user_id: uuid.UUID, limit: int = 20):
 def sync(db: Session, user_id: uuid.UUID, task_id: int) -> Task | None:
     t = db.get(Task, task_id)
     return t if t and t.kind == "mail_sync" and (t.payload or {}).get("user_id") == str(user_id) else None
+
+
+def recent_for_job(db: Session, user_id: uuid.UUID, job_id: int, limit: int = 6):
+    return db.scalars(select(MailEvent).where(MailEvent.user_id == user_id, MailEvent.job_id == job_id)
+                      .order_by(MailEvent.received_at.desc()).limit(limit)).all()
+
+
+def known_message_ids(db: Session, user_id: uuid.UUID) -> set[str]:
+    return {r[0] for r in db.execute(select(MailEvent.message_id).where(MailEvent.user_id == user_id))}
+
+
+# ------------------------------------------------------------------ matching an e-mail to an employer
+def companies_named_like(db: Session, name: str):
+    """(id, name) of employers whose name contains `name`."""
+    return db.execute(select(Company.id, Company.name).where(Company.name.ilike(f"%{name}%")).limit(25)).all()
+
+
+def company_by_domain(db: Session, domain: str) -> int | None:
+    return db.scalar(select(Company.id).where(Company.website.ilike(f"%{domain}%")).limit(1))

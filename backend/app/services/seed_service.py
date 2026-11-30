@@ -7,10 +7,10 @@ backend/seed/ holds three small gzipped CSV files made from a real crawl:
 The crawler replaces the snapshot with fresh, complete data as it visits each careers page, so nothing here goes stale for long."""
 import csv, gzip, datetime as dt
 from pathlib import Path
-from sqlalchemy import select, func, text
 from sqlalchemy.orm import Session
 from app.models import Company, Job, JobSkill, Sponsor
 from app.crawler import sectors
+from app.repositories import seed as seed_repo
 from . import ingest_service as ing
 
 DIR = Path(__file__).resolve().parents[2] / "seed"
@@ -29,11 +29,9 @@ def _write(name: str, cols: list[str], rows) -> int:
 
 def export(db: Session) -> dict:
     """Write the seed files from the current database (open jobs only, no descriptions, nothing user related)."""
-    cos = db.execute(select(*[getattr(Company, c) for c in CO]).order_by(Company.name)).all()
-    jobs = db.execute(select(Company.name, Job.title, Job.location, Job.city, Job.url, Job.category, Job.domain, Job.job_type, Job.language, Job.remote, Job.posted_at, func.string_agg(JobSkill.skill, "|"))
-                      .join(Job, Job.company_id == Company.id).outerjoin(JobSkill, JobSkill.job_id == Job.id).where(Job.status == "open")
-                      .group_by(Company.name, Job.id).order_by(Company.name, Job.id)).all()
-    sps = db.execute(select(*[getattr(Sponsor, c) for c in SP]).order_by(Sponsor.id)).all()
+    cos = seed_repo.company_rows(db, CO)
+    jobs = seed_repo.open_job_rows(db)
+    sps = seed_repo.sponsor_rows(db, SP)
     return {"companies": _write("companies.csv.gz", CO, cos), "jobs": _write("jobs.csv.gz", JB, jobs), "sponsors": _write("sponsors.csv.gz", SP, sps)}
 
 
@@ -48,17 +46,17 @@ def available() -> bool: return (DIR / "companies.csv.gz").exists()
 
 def load(db: Session, force: bool = False) -> dict:
     """Import the seed data. Does nothing when the database already holds companies (unless force), and never overwrites existing rows."""
-    if not force and db.scalar(select(func.count()).select_from(Company)): return {"skipped": "database already has data"}
+    if not force and seed_repo.company_count(db): return {"skipped": "database already has data"}
     now = dt.datetime.now(dt.timezone.utc); out = {"sponsors": 0, "companies": 0, "jobs": 0}
-    if not db.scalar(select(func.count()).select_from(Sponsor)):
+    if not seed_repo.sponsor_count(db):
         for r in _read("sponsors.csv.gz"): db.add(Sponsor(name=r["name"], name_norm=r["name_norm"], kvk=r["kvk"] or None, snapshot=r["snapshot"] or None)); out["sponsors"] += 1
         db.flush()
-    have = {n for (n,) in db.execute(select(Company.name))}
+    have = seed_repo.company_names(db)
     for r in _read("companies.csv.gz"):
         if r["name"] in have: continue
         db.add(Company(**{k: (r[k] or None) for k in CO}, next_scan=None)); out["companies"] += 1      # next_scan empty: the worker visits it soon and replaces the snapshot
     db.flush()
-    ids = dict(db.execute(select(Company.name, Company.id)).all()); known = {u for (u,) in db.execute(select(Job.url))}
+    ids = seed_repo.company_ids(db); known = seed_repo.job_urls(db)
     for r in _read("jobs.csv.gz"):
         cid = ids.get(r["company"])
         if not cid or r["url"] in known: continue

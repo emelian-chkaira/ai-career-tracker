@@ -7,11 +7,11 @@ import logging, secrets
 import httpx
 from app.services import auth_service
 from app.core.errors import AppError
-from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core import security
-from app.models import User, RefreshToken
+from app.repositories import users as users_repo
+from app.models import User
 from app.crawler.scoring import DEFAULT_PROFILE
 from app.services.account_service import now
 
@@ -44,7 +44,7 @@ def _call(op: str, payload: dict) -> dict:
 def _link(db: Session, email: str, uid: str, name: str = "", verified: bool = False, refresh: str | None = None) -> User:
     """The local user for a Firebase account: by uid, else by e-mail (adopts accounts that pre-date Firebase), else a new one."""
     email = email.strip().lower()
-    u = db.scalar(select(User).where(User.firebase_uid == uid)) or db.scalar(select(User).where(User.email == email))
+    u = users_repo.by_firebase_uid(db, uid) or users_repo.by_email(db, email)
     if not u:
         if not settings.allow_registration: raise AppError(403, "registration is closed")
         u = User(email=email, name=name.strip()[:120], password_hash=security.hash_password(secrets.token_urlsafe(32)),    # real credentials live in Firebase
@@ -72,7 +72,7 @@ def login(db: Session, email: str, password: str) -> User:
     email = email.strip().lower()
     try: r = _call("signInWithPassword", {"email": email, "password": password, "returnSecureToken": True})
     except AppError as e:
-        legacy = db.scalar(select(User).where(User.email == email))
+        legacy = users_repo.by_email(db, email)
         if e.status_code != 401 or not legacy or legacy.firebase_uid or not security.verify_password(password, legacy.password_hash): raise
         r = _call("signUp", {"email": email, "password": password, "returnSecureToken": True})              # lazy migration of a pre-Firebase account
         if legacy.email_verified: u = _link(db, email, r["localId"], legacy.name, verified=True)
@@ -93,7 +93,7 @@ def google(db: Session, credential: str) -> User:
     r = _call("signInWithIdp", {"postBody": f"id_token={credential}&providerId=google.com", "requestUri": settings.public_url, "returnSecureToken": True, "returnIdpCredential": True})
     if not r.get("email"): raise AppError(401, "Google sign-in failed")
     verified = bool(r.get("emailVerified", True))
-    old = db.scalar(select(User).where(User.email == r["email"].strip().lower()))
+    old = users_repo.by_email(db, r["email"].strip().lower())
     if verified and old and not old.email_verified:
         from app.services import google_service
         google_service.drop_unproven_access(db, old)
@@ -107,16 +107,16 @@ def forgot(email: str):
 
 def reset(db: Session, oob_code: str, new_password: str):
     r = _call("resetPassword", {"oobCode": oob_code, "newPassword": new_password})
-    u = db.scalar(select(User).where(User.email == (r.get("email") or "").lower()))
+    u = users_repo.by_email(db, (r.get("email") or "").lower())
     if u:
         u.email_verified_at = u.email_verified_at or now(); u.firebase_refresh = None
-        db.execute(update(RefreshToken).where(RefreshToken.user_id == u.id).values(revoked=True))   # sign out everywhere
+        users_repo.revoke_tokens(db, u.id)                                          # sign out everywhere
         db.commit()
 
 
 def verify(db: Session, oob_code: str) -> User:
     r = _call("update", {"oobCode": oob_code})
-    u = db.scalar(select(User).where(User.email == (r.get("email") or "").lower()))
+    u = users_repo.by_email(db, (r.get("email") or "").lower())
     if not u: raise BAD_LINK
     u.email_verified_at = u.email_verified_at or now(); u.firebase_refresh = None; db.commit(); return u
 

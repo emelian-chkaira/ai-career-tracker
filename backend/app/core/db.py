@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from .config import settings
 
@@ -16,6 +16,11 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 
 class Base(DeclarativeBase): pass
+
+
+def ping() -> None:
+    """Raises when the database cannot be reached (the readiness check)."""
+    with engine.connect() as c: c.execute(text("SELECT 1"))
 
 
 def get_db():

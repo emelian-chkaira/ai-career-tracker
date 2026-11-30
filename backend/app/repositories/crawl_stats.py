@@ -122,3 +122,31 @@ def filter_options(db: Session) -> dict:
                      "sector": rows("SELECT sector, count(*) FROM jobs WHERE status='open' GROUP BY 1 ORDER BY 2 DESC"),
                      "work_mode": rows("SELECT work_mode, count(*) FROM jobs WHERE status='open' GROUP BY 1 ORDER BY 2 DESC"),
                      "source": rows(f"SELECT {site}, count(*) FROM jobs WHERE status='open' GROUP BY 1 ORDER BY 2 DESC")}}
+
+
+# ------------------------------------------------------------------ coverage per country (what a user waiting for jobs sees)
+def open_jobs_per_country(db: Session, codes: list[str]) -> dict:
+    return dict(db.execute(text("SELECT cc, count(*) FROM jobs, unnest(countries) cc WHERE status='open' AND cc = ANY(:c) GROUP BY 1"), {"c": codes}).all())
+
+
+def employers_per_country(db: Session, codes: list[str]):
+    """(country, known employers, employers still to read)."""
+    return db.execute(text("SELECT country, count(*), count(*) FILTER (WHERE last_scan IS NULL AND (website IS NOT NULL OR ats_slug IS NOT NULL)) "
+                           "FROM companies WHERE country = ANY(:c) GROUP BY 1"), {"c": codes}).all()
+
+
+def countries_being_searched(db: Session) -> dict:
+    return {r[0]: r[1] for r in db.execute(text("SELECT payload->>'country', status FROM tasks WHERE kind='discover_country' AND status IN ('queued','running')")).all()}
+
+
+def searched_recently(db: Session, code: str, since) -> bool:
+    return bool(db.execute(text("SELECT 1 FROM tasks WHERE kind='discover_country' AND payload->>'country' = :c AND (status IN ('queued','running') OR finished_at > :since) LIMIT 1"),
+                           {"c": code, "since": since}).first())
+
+
+# ------------------------------------------------------------------ command line summary
+def job_summary(db: Session) -> dict:
+    one = lambda sql: db.execute(text(sql)).scalar()
+    return {"companies": one("select count(*) from companies"), "jobs_open": one("select count(*) from jobs where status='open'"),
+            "jobs_expired": one("select count(*) from jobs where status='expired'"),
+            "by_domain": {r[0] or "unclassified": r[1] for r in db.execute(text("select domain, count(*) from jobs where status='open' group by 1 order by 2 desc"))}}

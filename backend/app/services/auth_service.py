@@ -1,31 +1,31 @@
 import uuid, datetime as dt
 from app.core.errors import AppError
-from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core import security
 from app.models import User, RefreshToken
 from app.crawler.scoring import DEFAULT_PROFILE
+from app.repositories import users as users_repo
 
 
 def role_for(db: Session, email: str) -> str:
     """admin if listed in CAREERS_ADMIN_EMAILS, or if this is a fresh install without any admin yet (CAREERS_FIRST_USER_ADMIN)."""
     if email in settings.admin_list: return "admin"
-    if settings.first_user_admin and not db.scalar(select(User.id).where(User.role == "admin").limit(1)): return "admin"
+    if settings.first_user_admin and not users_repo.admin_exists(db): return "admin"
     return "user"
 
 
 def register(db: Session, email: str, password: str, name: str = "") -> User:
     if not settings.allow_registration: raise AppError(403, "registration is closed")
     email = email.strip().lower()
-    if db.scalar(select(User).where(User.email == email)): raise AppError(409, "an account with this email already exists")
+    if users_repo.by_email(db, email): raise AppError(409, "an account with this email already exists")
     role = role_for(db, email)
     u = User(email=email, password_hash=security.hash_password(password), name=name.strip(), role=role, profile=dict(DEFAULT_PROFILE))
     db.add(u); db.commit(); return u
 
 
 def authenticate(db: Session, email: str, password: str) -> User:
-    u = db.scalar(select(User).where(User.email == email.strip().lower()))
+    u = users_repo.by_email(db, email.strip().lower())
     ok = security.verify_password(password, u.password_hash) if u else security.verify_password(password, security.hash_password("x"))   # constant-ish time
     if not u or not ok or not u.is_active: raise AppError(401, "invalid email or password")
     if settings.require_verified_email and not u.email_verified: raise AppError(403, "please confirm your email first (check your inbox)")
@@ -41,11 +41,11 @@ def issue_tokens(db: Session, user: User, family: uuid.UUID | None = None) -> tu
 
 def rotate(db: Session, raw: str) -> tuple[User, str, str]:
     """Exchange a refresh token for a new pair. Re-use of an already-rotated token revokes the entire family (theft detection)."""
-    rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == security.hash_refresh(raw)))
+    rt = users_repo.refresh_token(db, security.hash_refresh(raw))
     now = dt.datetime.now(dt.timezone.utc)
     if not rt or rt.expires_at < now: raise AppError(401, "invalid refresh token")
     if rt.revoked:
-        db.execute(update(RefreshToken).where(RefreshToken.family == rt.family).values(revoked=True)); db.commit()
+        users_repo.revoke_family(db, rt.family); db.commit()
         raise AppError(401, "refresh token re-use detected; please sign in again")
     user = db.get(User, rt.user_id)
     if not user or not user.is_active: raise AppError(401, "account disabled")
@@ -56,5 +56,5 @@ def rotate(db: Session, raw: str) -> tuple[User, str, str]:
 
 def revoke(db: Session, raw: str | None):
     if not raw: return
-    rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == security.hash_refresh(raw)))
-    if rt: db.execute(update(RefreshToken).where(RefreshToken.family == rt.family).values(revoked=True)); db.commit()
+    rt = users_repo.refresh_token(db, security.hash_refresh(raw))
+    if rt: users_repo.revoke_family(db, rt.family); db.commit()

@@ -3,13 +3,13 @@
 Defaults come from the environment (CAREERS_KEEP_DOMAINS ...). An operator can override them in the Crawler page; overrides are saved in the database (kv table),
 so they survive restarts and are shared by the API and the worker (which re-reads them every few seconds)."""
 import json, time
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.crawler.domains import DOMAINS, parse
 from app.crawler import places
 from app.models import KV
+from app.repositories import kv as kv_repo
 
 KEY = "policy"
 _cache: dict = {"at": 0.0, "v": None}
@@ -27,7 +27,7 @@ def current() -> dict:
     p = defaults()
     try:
         with SessionLocal() as db:
-            raw = db.scalar(select(KV.v).where(KV.k == KEY))
+            raw = kv_repo.value(db, KEY)
         if raw: p.update({k: v for k, v in json.loads(raw).items() if k in p})
     except Exception: pass
     p["saved_domains"], p["saved_sectors"] = list(p["keep_domains"]), list(p["keep_sectors"])        # what an operator typed (manual mode)
