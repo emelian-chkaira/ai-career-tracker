@@ -9,6 +9,8 @@ A rule marked `guard` is skipped when the title is clearly a software role ("Sal
 import re
 
 from . import nl
+from .domains import IT_FIELD, LOCAL_DEVELOPER
+from .student_terms import INTERN_RE
 
 
 def _R(p):
@@ -301,10 +303,11 @@ def classify(title: str) -> str:
     t = (title or "").strip()
     if not t:
         return "other"
-    software = bool(SOFTWARE.search(t)) or bool(IT_ARCHITECT.search(t))
+    developer = bool(LOCAL_DEVELOPER.search(t)) or bool(INTERN_RE.search(t) and IT_FIELD.search(t))
+    software = developer or bool(SOFTWARE.search(t)) or bool(IT_ARCHITECT.search(t))
     for sector, rx, guard in RULES:
         if rx is None:
-            if nl.category(t) == "tech":
+            if developer or nl.category(t) == "tech":
                 return "tech"
             continue
         if guard and software:

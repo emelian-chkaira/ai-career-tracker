@@ -1,6 +1,8 @@
 """Crawler speed settings, the IT-only default and the shortcuts that keep a full scan short."""
 
-from app.crawler import boards
+import pytest
+
+from app.crawler import boards, domains, scoring, sectors
 from app.services import perf_service
 
 
@@ -69,3 +71,50 @@ def test_a_student_page_does_not_turn_every_posting_into_an_internship():
         "International Account Lead",
     ):
         assert not d.says_student(title, "https://x.nl/students/jobs/12345"), title
+
+
+@pytest.mark.parametrize(
+    "title,kind",
+    [
+        ("Praktikum Softwareentwicklung (m/w/d)", "internship"),
+        ("Pflichtpraktikum IT", "internship"),
+        ("Werkstudentin Backend", "internship"),
+        ("Abschlussarbeit Machine Learning", "internship"),
+        ("Studentische Hilfskraft Softwareentwicklung", "internship"),
+        ("Duales Studium Informatik", "internship"),
+        ("Afstudeerstage Software Engineering", "internship"),
+        ("Stagiair(e) ICT", "internship"),
+        ("Tirocinio sviluppatore Java", "internship"),
+        ("Tesi di laurea in informatica", "internship"),
+        ("Alternance Développeur Web", "internship"),
+        ("Prácticas desarrollador", "internship"),
+        ("Becario de informática", "internship"),
+        ("Estágio programador", "internship"),
+        ("Staż programista Python", "internship"),
+        ("IT Traineeprogramm", "traineeship"),
+        ("Apprendistato sviluppatore", "traineeship"),
+        ("Ausbildung Fachinformatiker", "traineeship"),
+        ("Graduate Software Engineer", "traineeship"),
+        ("International Sales Manager", "senior"),
+        ("Internal Auditor", "job"),
+        ("Ausbildungsleiter", "job"),
+        ("Softwareentwickler", "job"),
+    ],
+)
+def test_student_roles_in_european_languages(title, kind):
+    assert scoring.job_type(title) == kind
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Praktikum IT-Consulting / Software Development",
+        "Werkstudent Informatik",
+        "Stage Informatica",
+        "Alternance Développeur",
+        "Prácticas desarrollador",
+        "Tirocinio ICT",
+    ],
+)
+def test_student_roles_in_software_are_collected(title):
+    assert sectors.classify(title) == "tech" and domains.classify(title) != "other"

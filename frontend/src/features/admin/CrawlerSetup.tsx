@@ -465,7 +465,7 @@ export function RecencyCard({ isAdmin }: { isAdmin: boolean }) {
     await qc.invalidateQueries({ queryKey: ["admin-policy"] });
     notify(
       d
-        ? `Saved. From now on only postings from the last ${d} days are collected, from career pages and job boards.`
+        ? `Saved. From now on only postings from the last ${d} days are collected from job boards. Jobs on employers' own sites are always kept while listed.`
         : "Saved. Postings of any date are collected.",
       "ok",
     );
@@ -488,8 +488,8 @@ export function RecencyCard({ isAdmin }: { isAdmin: boolean }) {
         <span className="small muted right">{num(age.open ?? 0)} open jobs stored</span>
       </div>
       <div className="small muted">
-        Collect only postings published in this period. Job boards are asked for this window directly; career-page
-        postings older than it are skipped.
+        Collect only postings published in this period. Job boards are asked for this window directly. A job the
+        employer's own site still lists is kept, whatever date it carries.
       </div>
       <div className="cpick-row" role="radiogroup" aria-label="How recent">
         {RECENT.map(([d, l]) => (

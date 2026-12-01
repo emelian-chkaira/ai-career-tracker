@@ -13,8 +13,18 @@ def expired_longer_than(days: int) -> tuple[str, dict]:
     return f"status = 'expired' AND last_seen < now() - make_interval(days => :d) AND {SAVED}", {"d": days}
 
 
+def past_age_limit(days: str) -> str:
+    """Condition: the posting is over the age limit. `days` is SQL (a bound parameter or a number).
+    A posting its employer's own site still listed within that period never is: the date on its page may be years old (a role that stays
+    open), and deleting it only made the next scan add it again. Job-board and e-mail postings are judged by their date."""
+    return (
+        f"COALESCE(posted_at, first_seen::date) < current_date - {days} "
+        f"AND NOT (coalesce(source, '') = 'company-site' AND status = 'open' AND last_seen >= current_date - {days})"
+    )
+
+
 def older_than(days: int) -> tuple[str, dict]:
-    return f"COALESCE(posted_at, first_seen::date) < current_date - :d AND {SAVED}", {"d": days}
+    return f"{past_age_limit(':d')} AND {SAVED}", {"d": days}
 
 
 def outside_fields(domains: list[str], sectors: list[str]) -> tuple[str, dict]:

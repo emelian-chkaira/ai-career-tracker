@@ -1,5 +1,7 @@
 import re
 
+from .student_terms import INTERN_RE, TRAINEE_RE
+
 NL_REQ = re.compile(
     r"\b(dutch (is )?required|fluent (in )?dutch|nederlands(e)? (taal )?(vereist|spreken)|vloeiend nederlands|goede beheersing van de nederlandse|native dutch)\b",
     re.I,
@@ -42,16 +44,6 @@ def language(title, desc):
     if NL_PLUS.search(t):
         return "dutch_plus"
     return "english_ok"
-
-
-INTERN_RE = re.compile(
-    r"\b(intern|interns|internship|internships|stage|stagiair|stagiaire|stages|werkstudent|working student|thesis|afstudeer\w*|praktikum|\w+praktikum|praktikant\w*|pflichtpraktik\w*|praxissemester|tirocini|tirocinio|tirocinante|stagista|co-?op|apprentice\w*|summer student|student assistant|studentassistent|bijbaan|meewerkstage|praktijkopdracht|studentenbaan|student job|graduation (project|internship|assignment|thesis)|master'?s? thesis|bachelor'?s? thesis|research intern|summer (internship|school)|afstudeeropdracht|afstudeerstage|stage ?plek|stageplaats)\b",
-    re.I,
-)
-TRAINEE_RE = re.compile(
-    r"\b(trainee|traineeship|graduate (programme|program|scheme)|management trainee|graduate programme|young professional|starters? programma|leerwerk|early[- ]careers?|graduate (trainee|job)|starterfunctie|young talent)\b",
-    re.I,
-)
 
 
 def job_type(title, desc=""):

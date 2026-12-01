@@ -2,9 +2,11 @@
 
 import datetime as dt
 
+import pytest
 from sqlalchemy import select, text
 
 from app.core.config import settings
+from app.crawler import sectors
 from app.crawler.domains import classify, parse
 from app.models import Job, UserJob
 from app.services import ingest_service as ing
@@ -47,14 +49,28 @@ def test_everything_stored_when_no_domain_filter(db, monkeypatch):
     assert ing.store_jobs(db, c, [J("Flutter Developer"), J("Backend Engineer")]) == 2
 
 
-def test_old_postings_are_skipped(db, monkeypatch):
+def test_old_job_board_postings_are_skipped(db, monkeypatch):
     c = ing.add_company(db, "Acme")
     monkeypatch.setattr(settings, "max_job_age_days", 30)
-    n = ing.store_jobs(
-        db, c, [J("Backend Engineer", days_ago=5), J("Backend Developer", days_ago=90), J("Python Developer")]
-    )
+    jobs = [J("Backend Engineer", days_ago=5), J("Backend Developer", days_ago=90), J("Python Developer")]
+    n = ing.store_jobs(db, c, jobs, source="board:indeed", expire=False)
     db.commit()  # no date -> kept
     assert n == 2
+
+
+def test_age_limit_spares_what_the_employer_still_lists(db, monkeypatch):
+    c = ing.add_company(db, "Acme")
+    monkeypatch.setattr(settings, "max_job_age_days", 30)
+    assert ing.store_jobs(db, c, [J("Backend Engineer", days_ago=900), J("Python Developer", days_ago=900)]) == 2
+    ing.store_jobs(db, c, [J("Java Developer", days_ago=5)], source="board:indeed", expire=False)
+    db.commit()
+    listed, gone, board = db.scalars(select(Job).order_by(Job.id)).all()
+    long_ago = dt.datetime.now(dt.UTC) - dt.timedelta(days=100)
+    gone.last_seen = long_ago  # the employer's site has not shown it for longer than the limit
+    board.posted_at = long_ago.date()
+    db.commit()
+    assert maint.purge_old(db)["too_old_deleted"] == 2
+    assert [j.id for j in db.scalars(select(Job))] == [listed.id]
 
 
 def test_purge_deletes_old_and_long_expired_but_never_saved(db, make_user, monkeypatch):
@@ -80,6 +96,36 @@ def test_purge_deletes_old_and_long_expired_but_never_saved(db, make_user, monke
     r = maint.purge_old(db)
     assert r["expired_deleted"] == 1
     assert {j.id for j in db.scalars(select(Job))} == {b.id, cc.id}
+
+
+@pytest.mark.parametrize(
+    "title,domain",
+    [
+        ("Softwareentwickler (m/w/d)", "software"),
+        ("Software Entwickler", "software"),
+        ("Praktikum in der Softwareentwicklung (m/w/d)", "software"),
+        ("Fachinformatiker Anwendungsentwicklung", "software"),
+        ("Webentwickler", "frontend"),
+        ("App-Entwickler", "mobile"),
+        ("Systemadministrator (m/w/d)", "devops"),
+        ("Datenanalyst", "data"),
+        ("Softwaretester", "qa"),
+        ("Sviluppatore Software", "software"),
+        ("Programmatore PLC", "embedded"),
+        ("Sviluppatrice Web", "frontend"),
+        ("Sistemista Linux", "devops"),
+        ("Analista Programmatore", "software"),
+        # other kinds of "developer" stay out
+        ("Produktentwickler Lebensmittel", "other"),
+        ("Personalentwickler", "other"),
+        ("Sviluppatore Commerciale", "other"),
+        ("Datenschutzbeauftragter", "other"),
+    ],
+)
+def test_german_and_italian_developer_titles(title, domain):
+    assert classify(title) == domain
+    if domain != "other":
+        assert sectors.classify(title) == "tech"  # or the storage policy drops it before looking at the domain
 
 
 def test_prune_applies_current_policy_to_stored_jobs(db, monkeypatch):
@@ -130,7 +176,9 @@ def test_how_recent_counts_and_board_window(client, make_user, db, monkeypatch):
     ing.store_jobs(
         db,
         c,
-        [
+        source="board:indeed",
+        expire=False,
+        jobs=[
             J("Backend Engineer", days_ago=2),
             J("Data Engineer", days_ago=45),
             J("Platform Engineer", days_ago=200),

@@ -3,6 +3,8 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.repositories.maintenance import SAVED, past_age_limit
+
 
 def _one(db: Session, sql: str, **params):
     return db.execute(text(sql), params).scalar()
@@ -152,9 +154,7 @@ def worker_activity(db: Session) -> dict:
 
 def stored_job_breakdown(db: Session) -> dict:
     """Open jobs per field, country, age and domain (the storage settings show what each choice would remove)."""
-    ages = ", ".join(
-        f"count(*) FILTER (WHERE COALESCE(posted_at, first_seen::date) < current_date - {d})" for d in (10, 30, 90, 180)
-    )
+    ages = ", ".join(f"count(*) FILTER (WHERE {past_age_limit(str(d))} AND {SAVED})" for d in (10, 30, 90, 180))
     return {
         "by_sector": dict(
             db.execute(text("SELECT sector, count(*) FROM jobs WHERE status='open' GROUP BY 1 ORDER BY 2 DESC")).all()

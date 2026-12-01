@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 from app.core.config import settings
 
 from . import dates, dedupe
+from .student_terms import PAGE_RE, SLUG_RE
 from .text import norm
 
 UA, LOGO_DIR, BRAVE_API_KEY, BROWSER_SLOTS = (
@@ -547,8 +548,10 @@ LOCAL_STUDENT_PATHS = {
         "/lavora-con-noi/studenti",
         "/studenti",
     ),
+    "fr": ("/carrieres/stages", "/recrutement/stages", "/stages-et-alternance", "/alternance", "/jeunes-diplomes"),
+    "es": ("/empleo/practicas", "/practicas", "/trabaja-con-nosotros/practicas", "/becas"),
 }
-TLD_LANGUAGES = {"de": "de", "at": "de", "ch": "de", "it": "it"}
+TLD_LANGUAGES = {"de": "de", "at": "de", "ch": "de", "it": "it", "fr": "fr", "es": "es"}
 
 
 def site_languages(base, home_html=""):
@@ -556,7 +559,9 @@ def site_languages(base, home_html=""):
     tld = (urlparse(base).hostname or "").rsplit(".", 1)[-1]
     m = re.search(r"<html[^>]{0,300}?\slang=[\"']?([a-z]{2})", (home_html or "")[:5000], re.I)
     return [
-        x for x in dict.fromkeys((TLD_LANGUAGES.get(tld), m.group(1).lower() if m else None)) if x in LOCAL_CAREER_PATHS
+        x
+        for x in dict.fromkeys((TLD_LANGUAGES.get(tld), m.group(1).lower() if m else None))
+        if x in LOCAL_STUDENT_PATHS
     ]
 
 
@@ -573,7 +578,7 @@ def find_careers(base, home_html):
     langs = site_languages(base, home_html)
     if "de" in langs:
         links.append(f"https://karriere.{host}")
-    links += [urljoin(base, p) for x in langs for p in LOCAL_CAREER_PATHS[x]]
+    links += [urljoin(base, p) for x in langs for p in LOCAL_CAREER_PATHS.get(x, ())]
     links += [urljoin(base, p) for p in CAREER_PATHS]
     tried, sm_done = 0, False
     for l in dict.fromkeys(links):
@@ -590,13 +595,6 @@ def find_careers(base, home_html):
     return None
 
 
-STUDENT_WORDS = re.compile(
-    r"intern|stage|stagiair|student|graduate|trainee|early[- ]career|werkstudent|afstudeer|thesis|campus|young[- ]talent|starters?"
-    r"|praktik|studierende|abschlussarbeit|tirocin|neolaureat",
-    re.I,
-)
-
-
 def student_pages(base, *htmls):
     """Links to dedicated internship / student / graduate pages found on the homepage or careers page, plus common paths."""
     out = []
@@ -605,7 +603,7 @@ def student_pages(base, *htmls):
             u = urljoin(base, a["href"]).split("#")[0]
             if (
                 urlparse(u).scheme in ("http", "https")
-                and STUDENT_WORDS.search(a.get_text(" ") + " " + urlparse(u).path)
+                and PAGE_RE.search(a.get_text(" ") + " " + urlparse(u).path)
                 and u.rstrip("/") != base.rstrip("/")
             ):
                 out.append(u)
@@ -667,18 +665,14 @@ STUDENT_PATHS = (
     "/werkstudent",
 )
 STUDENT_MAX_PAGES = 14
+STUDENT_PATHS_VERSION = 2  # raise when the candidate paths change
 
 STUDENT_RECHECK_DAYS = 56  # every 8 weeks all candidate paths are tried again (new pages appear)
-
-_STUDENT_WORD = re.compile(
-    r"(?<![a-z])(intern|interns|internship|stage|stagiaire?|stageplek|afstudeer[a-z]*|werkstudent[a-z]*|working[ -]student|student|trainee[a-z]*|praktik[a-z]+|pflichtpraktik[a-z]+|graduate|tirocinio|tirocini|tirocinante|stagista)(?![a-z])",
-    re.I,
-)
 
 
 def says_student(title: str, url: str) -> bool:
     """Does the posting itself (its title or the last part of its link) say it is for students or graduates?"""
-    return bool(_STUDENT_WORD.search(title or "") or _STUDENT_WORD.search((url or "").rstrip("/").split("/")[-1]))
+    return bool(SLUG_RE.search(title or "") or SLUG_RE.search((url or "").rstrip("/").split("/")[-1]))
 
 
 def scan_student_pages(base, home_html, careers_html, known_urls):
@@ -689,6 +683,7 @@ def scan_student_pages(base, home_html, careers_html, known_urls):
     st = (m or {}).get("student") or {}
     fresh = (
         st.get("full")
+        and st.get("v") == STUDENT_PATHS_VERSION
         and time.time() - time.mktime(time.strptime(st["full"], "%Y-%m-%d")) < STUDENT_RECHECK_DAYS * 86400
     )
     cands = (
@@ -720,7 +715,7 @@ def scan_student_pages(base, home_html, careers_html, known_urls):
         if len(found) > 150:
             break
     if m is not None:
-        m["student"] = {"urls": worked, "full": st.get("full") if fresh else _today()}
+        m["student"] = {"urls": worked, "full": st.get("full") if fresh else _today(), "v": STUDENT_PATHS_VERSION}
     return found
 
 

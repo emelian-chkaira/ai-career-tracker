@@ -309,8 +309,9 @@ def store_jobs(
         lo, hi, per = money(desc)
         posted = dates.norm_date(j.get("posted_at"))
         posted = dt.date.fromisoformat(posted) if posted else None
-        if pol["max_job_age_days"] and posted and (dt.date.today() - posted).days > pol["max_job_age_days"]:
-            continue  # storage policy: no old postings
+        age = pol["max_job_age_days"]
+        if age and source != "company-site" and posted and (dt.date.today() - posted).days > age:
+            continue  # storage policy: no old postings. What the employer's own site lists is open, whatever date it carries
         loc = dedupe.sane_location(j.get("location") or "")
         dk = dedupe_key(company.id, title)
         ex = jobs_repo.by_url(db, url)
