@@ -1,6 +1,6 @@
 <h1 align="center"><img src="docs/media/title.svg" width="100%" alt="AI Career Tracker: jobs and internships, with IND recognised sponsor badges for the Netherlands, straight from the source, from employers' own career pages and optional LinkedIn, Indeed, Glassdoor and Bayt searches"></h1>
 
-<p align="center">AI Career Tracker is an open-source job-search platform: a FastAPI and PostgreSQL backend, a React web app, a Flutter mobile app and a crawler that reads employers' own career pages.</p>
+<p align="center">An open-source job-search platform: a FastAPI and PostgreSQL backend, a React web app, a Flutter mobile app and a crawler that reads employers' own career pages. Jobs are matched to your CV, your CV is tailored per job, and your inbox moves your applications.</p>
 
 <p align="center">
   <a href="https://ai-career-tracker-gmwn.onrender.com"><img src="https://img.shields.io/badge/▶_Live_demo-0d6b63?style=for-the-badge&logo=render&logoColor=white" alt="Live demo"></a>
@@ -10,79 +10,52 @@
 <p align="center">
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml/badge.svg?branch=main" alt="Backend CI"></a>
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml/badge.svg?branch=main" alt="Frontend CI"></a>
+  <img src="https://img.shields.io/badge/tests-335_backend_+_42_frontend-15803d" alt="Tests">
+  <img src="https://img.shields.io/badge/licence-MIT-6e7681" alt="MIT">
   <img src="https://img.shields.io/badge/deployed_on-Render-46E3B7?logo=render&logoColor=white" alt="Deployed on Render">
   <img src="https://img.shields.io/badge/database-Neon_Postgres-00E599?logo=postgresql&logoColor=white" alt="Neon Postgres">
-</p>
-
-<p align="center"><sub>The demo opens with one click, no sign-up. It shows a saved snapshot of jobs and a Crawler page with sample data; the real crawler runs on your own computer. It is on free hosting, so the first visit can take about a minute.</sub></p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/🎯_jobs_matched_to_your_spec_+_CV-16a34a?style=flat-square" alt="Matched to your spec and CV">
-  <img src="https://img.shields.io/badge/🧩_one_role_·_one_card-ea580c?style=flat-square" alt="One role, one card">
-  <img src="https://img.shields.io/badge/📄_AI_CV_tailoring_+_Reactive_Resume-db2777?style=flat-square" alt="AI CV tailoring">
-  <img src="https://img.shields.io/badge/📬_AI_reads_your_mail-dc2626?style=flat-square" alt="AI inbox">
-  <img src="https://img.shields.io/badge/🌍_59_countries-0891b2?style=flat-square" alt="59 countries">
-  <img src="https://img.shields.io/badge/🤖_bring_your_own_LLM-7c3aed?style=flat-square" alt="Bring your own LLM">
-  <img src="https://img.shields.io/badge/✅_335_backend_+_42_frontend_tests-15803d?style=flat-square" alt="Tests">
-</p>
-
-<p align="center">
+  <br>
   <img src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL">
   <img src="https://img.shields.io/badge/pgvector-336791" alt="pgvector">
-  <img src="https://img.shields.io/badge/SQLAlchemy-D71F00?logo=sqlalchemy&logoColor=white" alt="SQLAlchemy">
   <img src="https://img.shields.io/badge/Playwright-2EAD33?logo=playwright&logoColor=white" alt="Playwright">
   <img src="https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB" alt="React">
   <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
-  <img src="https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white" alt="Vite">
   <img src="https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white" alt="Flutter">
-  <img src="https://img.shields.io/badge/LaTeX-008080?logo=latex&logoColor=white" alt="LaTeX">
-  <img src="https://img.shields.io/badge/Reactive_Resume-000000?logo=readthedocs&logoColor=white" alt="Reactive Resume">
-  <img src="https://img.shields.io/badge/Ollama-000000?logo=ollama&logoColor=white" alt="Ollama">
-  <img src="https://img.shields.io/badge/Claude-D97757?logo=anthropic&logoColor=white" alt="Claude">
-  <img src="https://img.shields.io/badge/OpenAI-412991?logo=openai&logoColor=white" alt="OpenAI">
-  <img src="https://img.shields.io/badge/Firebase-FFCA28?logo=firebase&logoColor=black" alt="Firebase">
   <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" alt="Docker">
-  <img src="https://img.shields.io/badge/licence-MIT-6e7681" alt="MIT">
 </p>
 
-<p align="center"><img src="docs/media/demo.gif" width="860" alt="45-second tour of AI Career Tracker"><br><sub>▶ 45-second tour · <a href="docs/media/demo.mp4">watch in full quality (MP4)</a></sub></p>
+<p align="center"><img src="docs/media/demo.gif" width="860" alt="45-second tour of AI Career Tracker"><br><sub>▶ 45-second tour · <a href="docs/media/demo.mp4">full quality (MP4)</a> · the live demo opens with one click, no sign-up, on free hosting (the first visit can take a minute)</sub></p>
 
-## 🗺️ At a glance
+<p align="center"><a href="#%EF%B8%8F-the-diagrams">Diagrams</a> · <a href="#-what-we-achieved">Highlights</a> · <a href="#-what-it-does">Features</a> · <a href="#%EF%B8%8F-architecture">Architecture</a> · <a href="#-technology">Technology</a> · <a href="#-deployment-and-cicd">Deployment</a> · <a href="#-run-it">Run it</a></p>
 
-<p align="center"><img src="docs/media/overview.png" width="520" alt="AI Career Tracker: jobs from employers' own career pages and job boards, ranked against your CV"></p>
+## 🗺️ The diagrams
 
-**How it works:** one posting from the page to your feed, your CV tailored per job, and your inbox moving the pipeline.
+<table align="center">
+<tr>
+<td width="33%" align="center"><a href="docs/media/how-it-works.png"><img src="docs/media/how-it-works.png" alt="How AI Career Tracker works: life of a posting, matching to your spec and CV, CV Studio with fact guard, AI inbox"></a><br><b>How it works</b><br><sub>a posting from page to feed, CV tailoring, the inbox</sub></td>
+<td width="33%" align="center"><a href="docs/media/system-design.png"><img src="docs/media/system-design.png" alt="AI Career Tracker system design: clients, Caddy, FastAPI, hybrid search, PostgreSQL, AI layer, task and notification queues, worker, outside world"></a><br><b>System design</b><br><sub>clients, API, search, database, AI, queue, workers</sub></td>
+<td width="33%" align="center"><a href="docs/media/codebase.png"><img src="docs/media/codebase.png" alt="AI Career Tracker codebase structure: backend layers, modules by feature, tested rules, web app folders and scaling by adding workers"></a><br><b>Codebase structure</b><br><sub>layers, modules, tested rules, scaling</sub></td>
+</tr>
+</table>
 
-<p align="center"><img src="docs/media/how-it-works.png" width="100%" alt="How AI Career Tracker works: life of a posting, matching to your spec and CV, CV Studio with fact guard, AI inbox"></p>
-
-**System design:** clients, API, hybrid search, PostgreSQL, the AI layer, the task queue, workers and the outside world.
-
-<p align="center"><img src="docs/media/system-design.png" width="100%" alt="AI Career Tracker system design: clients, Caddy, FastAPI, hybrid search, PostgreSQL, AI layer, task and notification queues, worker, outside world"></p>
-
-**Codebase structure:** layers, one module per feature, rules that are tested, and scaling by adding workers.
-
-<p align="center"><img src="docs/media/codebase.png" width="100%" alt="AI Career Tracker codebase structure: backend layers, modules by feature, tested rules, web app folders and scaling by adding workers"></p>
-
----
-
-<p align="center"><a href="#%EF%B8%8F-at-a-glance">At a glance</a> · <a href="#-what-we-achieved">Highlights</a> · <a href="#%EF%B8%8F-architecture">Architecture</a> · <a href="#%EF%B8%8F-project-layout">Layout</a> · <a href="#-technology">Technology</a> · <a href="#-deployment-and-cicd">Deployment</a> · <a href="#-run-it">Run it</a></p>
+<p align="center"><sub>Click a diagram to open it full size. A fourth one, <a href="docs/media/technical.png">under the hood</a>, covers search, the task queue, ingest, security and AI scoring.</sub></p>
 
 ## 🏆 What we achieved
 
 <table align="center">
 <tr>
-<td align="center" width="25%"><h1>6,583</h1><b>employers</b><br><sub>watched on their own career pages</sub></td>
-<td align="center" width="25%"><h1>11,086</h1><b>open roles</b><br><sub>one card each, no reposts</sub></td>
-<td align="center" width="25%"><h1>1,818</h1><b>duplicates folded</b><br><sub>into 902 multi-link roles</sub></td>
-<td align="center" width="25%"><h1>59</h1><b>countries</b><br><sub>Europe · Middle East · Africa</sub></td>
+<td align="center" width="25%"><b>6,583</b> employers<br><sub>watched on their own career pages</sub></td>
+<td align="center" width="25%"><b>11,086</b> open roles<br><sub>one card each, no reposts</sub></td>
+<td align="center" width="25%"><b>1,818</b> duplicates folded<br><sub>into 902 multi-link roles</sub></td>
+<td align="center" width="25%"><b>59</b> countries<br><sub>Europe · Middle East · Africa</sub></td>
 </tr>
 <tr>
-<td align="center"><h1>11</h1><b>job systems</b><br><sub>Greenhouse, Lever, Workday, Personio…</sub></td>
-<td align="center"><h1>11</h1><b>fields</b><br><sub>tech, architecture, engineering, finance…</sub></td>
-<td align="center"><h1>13,089</h1><b>visa sponsors</b><br><sub>matched to the NL IND register</sub></td>
-<td align="center"><h1>11</h1><b>AI providers</b><br><sub>Ollama, Claude, OpenAI, Groq…</sub></td>
+<td align="center"><b>11</b> job systems<br><sub>Greenhouse, Lever, Workday, Personio…</sub></td>
+<td align="center"><b>11</b> fields<br><sub>tech, architecture, engineering, finance…</sub></td>
+<td align="center"><b>13,089</b> visa sponsors<br><sub>matched to the NL IND register</sub></td>
+<td align="center"><b>11</b> AI providers<br><sub>Ollama, Claude, OpenAI, Groq…</sub></td>
 </tr>
 </table>
 
@@ -114,27 +87,17 @@
 </table>
 </details>
 
-## 🎯 Jobs customized to your spec and your CV
-
-You tell it what you want once: **field, countries or regions, cities, job titles, level, work mode, language, visa needs**, and upload your **CV**. From then on every job, from an employer's career page or from a job board, is filtered and ranked for you (see [Architecture](#️-architecture)).
-
-- **Employer-direct first, boards on top.** Career pages are crawled continuously. LinkedIn, Indeed, Glassdoor and Bayt are searched with *your* job titles in *your* countries (via [JobSpy](https://github.com/speedyapply/JobSpy), opt-in), and the Crawler page shows the exact keywords before it runs.
-- **Your countries drive the crawler.** Pick the UAE or Germany in your profile and the crawler starts finding employers there; the job list tells you while it fills.
-- **CV-aware ranking.** Skills read from your CV join your profile skills in the match score; with an AI model the fit score explains itself and is capped by hard facts ("Dutch required, your CV lists no Dutch").
-
-## 📄 CV Studio, Reactive Resume and AI tailoring
+## ✨ What it does
 
 | | |
 |---|---|
-| **Import anything** | PDF, Word, LaTeX or **Reactive Resume** JSON is parsed into structured sections you can edit one by one. |
-| **Real typesetting** | Three LaTeX layouts compiled by **Tectonic** in a sandbox (no shell escape), rebuilt live as you type; A4 or Letter. |
-| **Reactive Resume** | Connect your own Reactive Resume instance (REST API key): import a resume, push your edits back, export its PDF. |
-| **AI tailoring per job** | Rewrites your summary and bullets for one posting and writes the cover letter. A **fact guard** rejects any new number, employer or skill your CV does not already contain. |
-| **Private** | Your CV is encrypted at rest and only sent to the AI provider you chose, after you agree. |
-
-## 📬 AI that reads your mail and moves your pipeline
-
-Interview invites, assessments, offers, rejections and recruiter messages are recognised in English, Dutch and German. Only the extracted facts are stored, never the e-mail text, and the Gmail token is encrypted (see [Security and privacy](#security-and-privacy)).
+| **Your spec, once** | Field, countries or regions, cities, job titles, level, work mode, language, visa needs, plus your **CV**. Every job from then on is filtered and ranked for you (see [Architecture](#️-architecture)). |
+| **Employer-direct first** | Career pages are crawled continuously. LinkedIn, Indeed, Glassdoor and Bayt are searched with *your* job titles in *your* countries (via [JobSpy](https://github.com/speedyapply/JobSpy), opt-in), and the Crawler page shows the exact keywords before it runs. Internships are searched in each country's own language (Praktikum, stage, tirocinio…). |
+| **Your countries drive the crawler** | Pick the UAE or Germany in your profile and the crawler starts finding employers there; the job list tells you while it fills. |
+| **CV-aware ranking** | Skills read from your CV join your profile skills in the match score; with an AI model the fit score explains itself and is capped by hard facts ("Dutch required, your CV lists no Dutch"). |
+| **CV Studio** | Import PDF, Word, LaTeX or **Reactive Resume** JSON into sections you can edit one by one. Three LaTeX layouts compiled by **Tectonic** in a sandbox (no shell escape), rebuilt live; A4 or Letter. Connect your own Reactive Resume instance to import, push edits back and export its PDF. |
+| **AI tailoring per job** | Rewrites your summary and bullets for one posting and writes the cover letter. A **fact guard** rejects any new number, employer or skill your CV does not already contain. Your CV is encrypted at rest and only sent to the AI provider you chose, after you agree. |
+| **Inbox that moves your pipeline** | Interview invites, assessments, offers, rejections and recruiter messages are recognised in English, Dutch and German, linked to the right job, and can move your card automatically above a confidence you set (always undoable). Only extracted facts are stored, never the e-mail text, and the Gmail token is encrypted (see [Security and privacy](#security-and-privacy)). |
 
 ## 🏗️ Architecture
 
@@ -200,7 +163,8 @@ flowchart TD
 
 These rules are tests (`backend/tests/test_architecture.py`), so a shortcut fails the build. Every endpoint also documents what it answers, and the test suite checks each answer against that shape.
 
-### What happens in one request
+<details>
+<summary><b>What happens in one request</b></summary>
 
 ```mermaid
 sequenceDiagram
@@ -223,6 +187,7 @@ sequenceDiagram
 
 - **Errors:** below the routes, refusing a request means `raise AppError(status, message)`; one handler turns it into `{"detail": message}`. Anything unexpected is logged with its traceback and answered with a plain 500 that carries the request id, never internal details.
 - **Logs:** each line carries the request id; passwords, tokens and keys written into a message are replaced with `***`.
+</details>
 
 ### Web app (`frontend/src`)
 
@@ -257,7 +222,8 @@ flowchart LR
 | **Hybrid search** | Weighted full-text with synonyms and typo tolerance, plus pgvector similarity, merged with reciprocal rank fusion. |
 | **AI fit score** | The model scores your CV against the posting with evidence; facts the server knows cap the score; results are cached by CV, posting and model. |
 
-### Data
+<details>
+<summary><b>Data model</b></summary>
 
 ```mermaid
 erDiagram
@@ -275,6 +241,7 @@ erDiagram
 ```
 
 Schema changes are Alembic migrations in `backend/migrations/versions/`.
+</details>
 
 ### Security and privacy
 
