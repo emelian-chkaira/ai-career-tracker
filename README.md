@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/📬_AI_reads_your_mail-dc2626?style=flat-square" alt="AI inbox">
   <img src="https://img.shields.io/badge/🌍_59_countries-0891b2?style=flat-square" alt="59 countries">
   <img src="https://img.shields.io/badge/🤖_bring_your_own_LLM-7c3aed?style=flat-square" alt="Bring your own LLM">
-  <img src="https://img.shields.io/badge/✅_286_backend_+_42_frontend_tests-15803d?style=flat-square" alt="Tests">
+  <img src="https://img.shields.io/badge/✅_335_backend_+_42_frontend_tests-15803d?style=flat-square" alt="Tests">
 </p>
 
 <p align="center">
@@ -49,9 +49,25 @@
 
 <p align="center"><img src="docs/media/demo.gif" width="860" alt="45-second tour of AI Career Tracker"><br><sub>▶ 45-second tour · <a href="docs/media/demo.mp4">watch in full quality (MP4)</a></sub></p>
 
+## 🗺️ At a glance
+
+<p align="center"><img src="docs/media/overview.png" width="520" alt="AI Career Tracker: jobs from employers' own career pages and job boards, ranked against your CV"></p>
+
+**How it works:** one posting from the page to your feed, your CV tailored per job, and your inbox moving the pipeline.
+
+<p align="center"><img src="docs/media/how-it-works.png" width="100%" alt="How AI Career Tracker works: life of a posting, matching to your spec and CV, CV Studio with fact guard, AI inbox"></p>
+
+**System design:** clients, API, hybrid search, PostgreSQL, the AI layer, the task queue, workers and the outside world.
+
+<p align="center"><img src="docs/media/system-design.png" width="100%" alt="AI Career Tracker system design: clients, Caddy, FastAPI, hybrid search, PostgreSQL, AI layer, task and notification queues, worker, outside world"></p>
+
+**Codebase structure:** layers, one module per feature, rules that are tested, and scaling by adding workers.
+
+<p align="center"><img src="docs/media/codebase.png" width="100%" alt="AI Career Tracker codebase structure: backend layers, modules by feature, tested rules, web app folders and scaling by adding workers"></p>
+
 ---
 
-<p align="center"><a href="#-what-we-achieved">Highlights</a> · <a href="#%EF%B8%8F-architecture">Architecture</a> · <a href="#%EF%B8%8F-project-layout">Layout</a> · <a href="#-technology">Technology</a> · <a href="#-deployment-and-cicd">Deployment</a> · <a href="#-run-it">Run it</a></p>
+<p align="center"><a href="#%EF%B8%8F-at-a-glance">At a glance</a> · <a href="#-what-we-achieved">Highlights</a> · <a href="#%EF%B8%8F-architecture">Architecture</a> · <a href="#%EF%B8%8F-project-layout">Layout</a> · <a href="#-technology">Technology</a> · <a href="#-deployment-and-cicd">Deployment</a> · <a href="#-run-it">Run it</a></p>
 
 ## 🏆 What we achieved
 
@@ -275,14 +291,12 @@ Schema changes are Alembic migrations in `backend/migrations/versions/`.
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). API reference: `/api/docs` on a running server.
 
 <details>
-<summary><b>Illustrated diagrams</b></summary>
+<summary><b>Under the hood diagram</b></summary>
 <br>
 
-<p align="center"><img src="docs/media/system-design.png" width="100%" alt="AI Career Tracker system design: clients, Caddy, FastAPI, hybrid search, PostgreSQL, AI layer, task and notification queues, worker, outside world"></p>
-<p align="center"><img src="docs/media/how-it-works.png" width="100%" alt="How AI Career Tracker works: life of a posting, matching to your spec and CV, CV Studio with fact guard, AI inbox"></p>
 <p align="center"><img src="docs/media/technical.png" width="100%" alt="Under the hood: hybrid search, task queue, ingest pipeline, auth and secrets, AI fit score, indexes and API surface"></p>
 
-<sub>Vector versions: <a href="docs/media/system-design.svg">system-design.svg</a> · <a href="docs/media/how-it-works.svg">how-it-works.svg</a> · <a href="docs/media/technical.svg">technical.svg</a> · regenerate with <code>python3 docs/media/system_design.py</code>, <code>how_it_works.py</code> and <code>technical.py</code></sub>
+<sub>Vector versions: <a href="docs/media/system-design.svg">system-design.svg</a> · <a href="docs/media/how-it-works.svg">how-it-works.svg</a> · <a href="docs/media/codebase.svg">codebase.svg</a> · <a href="docs/media/technical.svg">technical.svg</a> · regenerate with <code>python3 docs/media/system_design.py</code>, <code>how_it_works.py</code>, <code>codebase.py</code> and <code>technical.py</code></sub>
 </details>
 
 <table>
@@ -316,7 +330,7 @@ Makefile        everyday commands (make help)
 | **Mail & auth** | Gmail API (read-only OAuth) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
-| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (286) · Vitest + Testing Library (42) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
+| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (335) · Vitest + Testing Library (42) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
 | **Ops** | Docker Compose · Caddy (HTTPS) · Render · Neon Postgres · Oracle Cloud free tier · GitHub Actions CI |
 
 ## 🌍 Deployment and CI/CD
@@ -390,7 +404,7 @@ cd ../frontend && npm install && npm run dev   # http://localhost:5173
 |---|---|
 | `CAREERS_CRAWL_COUNTRIES` | Countries or regions to collect, e.g. `NL,BE,DE` or `benelux,gcc` (also on the Crawler page) |
 | `CAREERS_KEEP_REMOTE` | Also keep remote jobs open to those countries |
-| `CAREERS_KEEP_DOMAINS`, `CAREERS_MAX_JOB_AGE_DAYS`, `CAREERS_DELETE_EXPIRED_AFTER_DAYS` | What is stored and for how long |
+| `CAREERS_KEEP_DOMAINS`, `CAREERS_MAX_JOB_AGE_DAYS`, `CAREERS_DELETE_EXPIRED_AFTER_DAYS` | What is stored and for how long (the age limit never removes a job the employer's own site still lists) |
 | `CAREERS_FIREBASE_API_KEY`, `CAREERS_GOOGLE_CLIENT_ID` | Firebase and Google sign-in (without them: built-in e-mail sign-in) |
 | `CAREERS_SMTP_*`, `CAREERS_MAIL_FROM` | Alert and account e-mails |
 | `CAREERS_OPEN_CRAWLER`, `CAREERS_ALLOW_PRIVATE_HOSTS` | Set both to `false` on a public server |
@@ -416,13 +430,15 @@ echo "CAREERS_BOARD_SITES=linkedin,indeed,glassdoor,bayt" >> .env.local
 ```
 
 Crawler → **Job boards** shows each board's health and exactly which keywords and countries the next search uses.
+
+Automatic runs search for internships in each country's own language (Praktikum, Werkstudent, stage, tirocinio, alternance…) alongside people's job titles. There are usually more searches than one run allows (`CAREERS_BOARD_MAX_SEARCHES`), so every run reaches all countries and the next one carries on where it stopped.
 </details>
 
 <details>
 <summary><b>Tests, media and deployment</b></summary>
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 286 tests on a real Postgres
+cd backend && .venv/bin/python -m pytest tests -q   # 335 tests on a real Postgres
 cd frontend && npx vitest run && npx playwright test # 42 unit tests, then 8 end-to-end (app must be running)
 make lint                                             # Ruff, ESLint, Prettier, as CI runs them (Node 20.19+)
 cd frontend && npm run media                         # re-make screenshots and the demo video
