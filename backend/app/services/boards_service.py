@@ -12,13 +12,14 @@ import re
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.crawler import boards, places, sectors
+from app.crawler import boards, places, sectors, student_terms
 from app.models import KV
 from app.repositories import users as users_repo
 
 from . import policy_service
 
 KEY = "board_health"
+CURSOR = "board_cursor"  # where the next automatic run starts in the list of all searches
 BLOCK_RX = re.compile(r"\b(429|403|blocked|too many requests|rate.?limit|captcha)\b", re.I)
 REST_AFTER_BLOCK = {"linkedin": 10, "glassdoor": 15}  # minutes; doubles for each block in a row, at most 4 hours
 REST_AFTER_ERROR = 5
@@ -136,6 +137,24 @@ def default_terms(db: Session) -> list[dict]:
     return out[:MAX_TERMS]
 
 
+def _by_country(terms: dict[str, list[str]]) -> list[tuple[str, str]]:
+    """Every country's first term, then every country's second, and so on: one run reaches all countries, not only the first ones."""
+    deepest = max((len(t) for t in terms.values()), default=0)
+    return [(t[i], c) for i in range(deepest) for c, t in terms.items() if i < len(t)]
+
+
+def _cursor(db: Session) -> int:
+    r = db.get(KV, CURSOR)
+    return int(r.v) if r and r.v and r.v.isdigit() else 0
+
+
+def _move_cursor(db: Session, to: int):
+    r = db.get(KV, CURSOR) or KV(k=CURSOR)
+    r.v = str(to)
+    db.add(r)
+    db.commit()
+
+
 def plan(
     db: Session, sites: list[str] | None = None, terms: list[str] | None = None, countries: list[str] | None = None
 ) -> dict:
@@ -144,9 +163,20 @@ def plan(
     tlist = [
         {"term": t.strip(), "from": "chosen for this run"} for t in dict.fromkeys(terms or []) if t and t.strip()
     ] or default_terms(db)
-    cs = [c for c in (countries or policy_service.current()["countries"] or ["NL"]) if c in places.COUNTRIES]
+    pol = policy_service.current()
+    cs = [c for c in (countries or pol["countries"] or ["NL"]) if c in places.COUNTRIES]
     cap = max(1, settings.board_max_searches)
-    pairs = [(t["term"], c) for c in cs for t in tlist]
+    # internship phrases name software roles, so they are added only when software is collected and nobody typed terms for this run
+    students = not terms and (not pol["keep_sectors"] or "tech" in pol["keep_sectors"])
+    per_country = {
+        c: list(dict.fromkeys([*(student_terms.board_terms(c) if students else ()), *(t["term"] for t in tlist)]))
+        for c in cs
+    }
+    pairs = _by_country(per_country)
+    # with nothing chosen there are more searches than one run may ask: each run continues where the last one stopped
+    cursor = None if terms or countries else _cursor(db) % max(1, len(pairs))
+    if cursor:
+        pairs = pairs[cursor:] + pairs[:cursor]
     searches = []
     for term, c in pairs[:cap]:
         per = []
@@ -162,6 +192,8 @@ def plan(
         "countries": cs,
         "searches": searches,
         "dropped": max(0, len(pairs) - cap),
+        "total": len(pairs),
+        "cursor": cursor,
         "cap": cap,
         "results_per_board": settings.board_results,
         "requests": sum(1 for s in searches for b in s["boards"] if not b["skip"]),
@@ -226,6 +258,8 @@ def run(db: Session, p: dict, progress=None, on_step=None) -> dict:
             )
         stats["searches"] += 1
         stats["new_jobs"] += new
+        if p.get("cursor") is not None:  # a stopped run resumes after its last finished search
+            _move_cursor(db, (p["cursor"] + i + 1) % p["total"])
         logs = (logs + [f"“{s['term']}” in {s['country']} → " + " · ".join(line)])[-20:]
         if progress:
             progress(

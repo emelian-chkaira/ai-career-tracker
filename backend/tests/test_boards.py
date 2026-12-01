@@ -84,3 +84,21 @@ def test_board_endpoints(client, make_user, monkeypatch):
     assert p["terms"] == [{"term": "Revit", "from": "chosen for this run"}] and p["countries"] == ["BE"]
     pl = client.get("/api/v1/admin/pipeline", headers=h).json()
     assert set(pl) == {"discover", "locate", "read", "understand", "keep", "notify", "boards"}
+
+
+def test_automatic_runs_reach_every_country_and_take_turns(db, monkeypatch):
+    monkeypatch.setattr(bs.settings, "board_max_searches", 4)
+    monkeypatch.setattr(bs.settings, "board_sites", "indeed")
+    monkeypatch.setattr(bs.settings, "crawl_countries", "AE,SA,DE,IT")
+    monkeypatch.setattr(boards, "search_site", lambda *a, **k: ([], None))
+    first = bs.plan(db)
+    assert [s["country"] for s in first["searches"]] == ["AE", "SA", "DE", "IT"]
+    assert [s["term"] for s in first["searches"]][2:] == ["Praktikum Softwareentwicklung", "stage sviluppatore"]
+    bs.run(db, first)
+    second = bs.plan(db)
+    assert second["cursor"] == 4 and second["searches"][2]["term"] == "Werkstudent Informatik"
+    # a search with chosen keywords is exactly that, and does not move the automatic turn
+    chosen = bs.plan(db, terms=["python"], countries=["DE"])
+    assert chosen["cursor"] is None and [s["term"] for s in chosen["searches"]] == ["python"]
+    bs.run(db, chosen)
+    assert bs.plan(db)["cursor"] == 4

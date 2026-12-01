@@ -288,6 +288,8 @@ class BoardPlan(Out):
     countries: list[str]
     searches: list[BoardSearch]
     dropped: int
+    total: int
+    cursor: int | None
     cap: int
     results_per_board: int
     requests: int

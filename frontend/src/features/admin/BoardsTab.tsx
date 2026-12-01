@@ -69,12 +69,23 @@ export function BoardsTab() {
     }
   }, [d, terms]);
   const origin = useMemo(() => Object.fromEntries((d?.plan.terms ?? []).map((t) => [t.term, t.from])), [d]);
-  const key = JSON.stringify([terms, countries, sites]);
+  // keywords and countries left as offered are not sent: the server then adds each country's internship searches and takes turns
+  const changed = (v: string[] | null, offered?: string[]) =>
+    v && JSON.stringify(v) !== JSON.stringify(offered) ? v : [];
+  const asked = {
+    terms: changed(
+      terms,
+      d?.plan.terms.map((t) => t.term),
+    ),
+    countries: changed(countries, d?.plan.countries),
+    sites,
+  };
+  const key = JSON.stringify(asked);
   const preview = useQuery({
     queryKey: ["board-plan", key],
     enabled: terms !== null,
     placeholderData: (x) => x,
-    queryFn: () => planBoardSearch({ terms, countries, sites }),
+    queryFn: () => planBoardSearch(asked),
   });
   const run = tasks.data?.find((t) => t.kind === "board_search");
   const live = run && (run.status === "running" || run.status === "queued");
@@ -82,7 +93,7 @@ export function BoardsTab() {
   const p = preview.data ?? d.plan;
   const cname = (c: string) => sec?.countries.find((x) => x.code === c)?.name ?? c;
   const start = async () => {
-    const r = await startTask({ kind: "board_search", payload: { terms, countries, sites } });
+    const r = await startTask({ kind: "board_search", payload: asked });
     notify(`Board search started (task #${r.id}): ${p.searches.length} searches.`, "ok");
     qc.invalidateQueries({ queryKey: ["admin-tasks"] });
   };
@@ -171,6 +182,11 @@ export function BoardsTab() {
             >
               Reset to users' preferences
             </button>
+            {!asked.terms.length && (
+              <div className="small muted">
+                Internship searches in each country's language are added to these keywords.
+              </div>
+            )}
           </div>
           <div className="stack" style={{ gap: 6 }}>
             <div className="cpick">
@@ -219,8 +235,9 @@ export function BoardsTab() {
             </div>
             {p.dropped > 0 && (
               <div className="small warn">
-                {p.dropped} more keyword × country combinations are left out: one run does at most {p.cap} searches
-                (CAREERS_BOARD_MAX_SEARCHES). Remove keywords or countries to choose which.
+                {p.dropped} more keyword × country combinations{" "}
+                {p.cursor === null ? "are left out" : "wait for the next runs"}: one run does at most {p.cap} searches
+                (CAREERS_BOARD_MAX_SEARCHES).{p.cursor === null && " Remove keywords or countries to choose which."}
               </div>
             )}
           </div>

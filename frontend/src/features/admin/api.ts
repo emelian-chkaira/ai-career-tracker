@@ -49,6 +49,8 @@ export type Plan = {
   countries: string[];
   searches: { term: string; country: string; boards: { site: string; where: string; skip: string | null }[] }[];
   dropped: number;
+  total: number;
+  cursor: number | null;
   cap: number;
   results_per_board: number;
   requests: number;
