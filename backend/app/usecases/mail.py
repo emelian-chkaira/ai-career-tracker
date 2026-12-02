@@ -99,6 +99,7 @@ def _ev(e: MailEvent, jobs: dict, companies: dict) -> dict:
         "job_id": e.job_id,
         "job": j,
         "suggested_stage": mc.STAGE_OF.get(e.category),
+        "archived": e.archived_at is not None,
     }
 
 
@@ -198,7 +199,7 @@ def test_account(aid: int, user: User, db: Session):
 
 
 def gmail_status():
-    return {"configured": gm.configured(), "redirect_uri": gm.redirect_uri(), "scope": "gmail.readonly"}
+    return {"configured": gm.configured(), "redirect_uri": gm.redirect_uri(), "scope": "gmail.modify"}
 
 
 def gmail_start(user: User):
@@ -223,6 +224,7 @@ def sync(body: SyncIn, user: User, db: Session):
             "account_id": a.id,
             "days": body.days or a.days_back,
             "auto_apply": body.auto_apply,
+            "auto_archive": body.auto_archive,
         },
     )
     db.add(t)
@@ -242,7 +244,7 @@ def sync_history(user: User, db: Session):
             "stats": {
                 k: v
                 for k, v in (t.progress or {}).items()
-                if k in ("scanned", "skipped", "found", "duplicate", "ai_failed", "auto_applied")
+                if k in ("scanned", "skipped", "found", "duplicate", "ai_failed", "auto_applied", "archived")
             },
         }
         for t in repo.syncs(db, user.id)
@@ -308,6 +310,20 @@ def undo(eid: int, user: User, db: Session):
     return {"ok": True, "stage": stage}
 
 
+def _archive(db: Session, user: User, events) -> dict:
+    try:
+        return mc.archive_in_gmail(db, user.id, events)
+    except ms.MailError as e:
+        raise AppError(400, str(e)) from e
+
+
+def archive(eid: int, user: User, db: Session):
+    e = _event(db, user, eid)
+    r = _archive(db, user, [e])
+    db.commit()
+    return {"changed": r["archived"] + r["missing"]}
+
+
 def dismiss(eid: int, user: User, db: Session):
     e = _event(db, user, eid)
     e.status = "dismissed"
@@ -316,8 +332,12 @@ def dismiss(eid: int, user: User, db: Session):
 
 
 def bulk(body: Bulk, user: User, db: Session):
-    if body.action not in ("accept", "dismiss", "delete"):
-        raise AppError(400, "action must be accept, dismiss or delete")
+    if body.action not in ("accept", "dismiss", "delete", "archive"):
+        raise AppError(400, "action must be accept, dismiss, delete or archive")
+    if body.action == "archive":
+        r = _archive(db, user, list(repo.events_by_id(db, user.id, body.ids)))
+        db.commit()
+        return {"changed": r["archived"] + r["missing"]}
     n = 0
     for e in repo.events_by_id(db, user.id, body.ids):
         if body.action == "accept":

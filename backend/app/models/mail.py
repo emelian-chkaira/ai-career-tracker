@@ -73,6 +73,7 @@ class MailEvent(Base):
     company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"))
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))  # moved out of the Gmail inbox
 
 
 class UserRr(Base):

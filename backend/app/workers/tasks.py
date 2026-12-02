@@ -464,6 +464,15 @@ def mail_sync(t: Task, db):
 
         acc.last_sync_at, acc.last_error = _dt.datetime.now(_dt.UTC), None
         db.commit()
+        if p.get("auto_archive"):  # the e-mails that moved the pipeline leave the Gmail inbox too
+            from app.repositories import mail as mail_repo
+
+            moved = mail_repo.auto_applied_not_archived(db, uid)
+            try:
+                stats["archived"] = mail_classifier.archive_in_gmail(db, uid, moved)["archived"]
+            except Exception as e:  # a refused archive must not fail the sync that already worked
+                stats["archive_error"] = str(e)[:200]
+            db.commit()
         task_service.progress(db, t, phase="done", **stats)
     except Exception as e:
         db.rollback()

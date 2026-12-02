@@ -164,6 +164,15 @@ def undo(eid: int, user: User = Depends(current_user), db: Session = Depends(get
     return uc.undo(eid=eid, user=user, db=db)
 
 
+@router.post(
+    "/events/{eid}/archive",
+    summary="Archive this e-mail in Gmail: out of the inbox, labelled “Job search”, never deleted",
+    responses=doc(Changed),
+)
+def archive(eid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return uc.archive(eid=eid, user=user, db=db)
+
+
 @router.post("/events/{eid}/dismiss", responses=doc(Ok))
 def dismiss(eid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return uc.dismiss(eid=eid, user=user, db=db)

@@ -129,3 +129,23 @@ def companies_named_like(db: Session, name: str):
 
 def company_by_domain(db: Session, domain: str) -> int | None:
     return db.scalar(select(Company.id).where(Company.website.ilike(f"%{domain}%")).limit(1))
+
+
+def company_for_mail(db: Session, name: str) -> int:
+    """The employer a mail names, created (without website, so never crawled) when the directory does not have it."""
+    name = name.strip()[:255]
+    c = db.scalar(select(Company).where(Company.name == name))
+    if not c:
+        c = Company(name=name, source="email")
+        db.add(c)
+        db.flush()
+    return c.id
+
+
+def auto_applied_not_archived(db: Session, user_id: uuid.UUID):
+    """E-mails that moved the pipeline by themselves and are still in the Gmail inbox."""
+    return db.scalars(
+        select(MailEvent).where(
+            MailEvent.user_id == user_id, MailEvent.status == "auto", MailEvent.archived_at.is_(None)
+        )
+    ).all()

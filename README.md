@@ -72,7 +72,7 @@
 <tr>
 <td><img src="docs/screenshots/web-cv-studio.png" alt="CV Studio"><br><b>📄 CV Studio</b><br><sub>Import PDF, Word, LaTeX or Reactive Resume. Edit live, tailor per job with AI, export PDF.</sub></td>
 <td><img src="docs/screenshots/web-pipeline.png" alt="Pipeline"><br><b>🧭 Pipeline</b><br><sub>Shortlisted → offer with timeline, to-dos and response stats. Drag, or let the inbox move it.</sub></td>
-<td><img src="docs/screenshots/web-inbox.png" alt="Inbox"><br><b>📬 Inbox assistant</b><br><sub>Read-only Gmail: invites, tests, offers and rejections linked to the right job, always undoable.</sub></td>
+<td><img src="docs/screenshots/web-inbox.png" alt="Inbox"><br><b>📬 Inbox assistant</b><br><sub>Gmail: invites, tests, offers and rejections linked to the right job, always undoable, archived in Gmail on request.</sub></td>
 </tr>
 </table>
 
@@ -115,7 +115,7 @@ flowchart LR
     end
     DB[("PostgreSQL<br/>pgvector · full text · pg_trgm<br/>task queue")]
     LLM["Your AI model<br/>Ollama or an API key"]
-    G["Gmail API<br/>read-only"]
+    G["Gmail API<br/>read + archive"]
     S["Employers' career pages<br/>job systems · job boards (opt-in)"]
 
     W -- "/api/v1" --> A
@@ -250,7 +250,7 @@ Schema changes are Alembic migrations in `backend/migrations/versions/`.
 | **Passwords** | Argon2; the same work is done for an unknown e-mail, so timing does not reveal accounts |
 | **Sessions** | Short-lived access token; rotating refresh token in an httpOnly cookie, stored as a hash. Re-using an old one signs the whole device out |
 | **Secrets at rest** | AI keys, the Gmail token and your CV are encrypted |
-| **Mail** | Read-only Gmail access; extracted facts are stored, not the e-mail text |
+| **Mail** | Gmail access (read, and archive what you choose; never delete); extracted facts are stored, not the e-mail text |
 | **Outbound requests** | Addresses a user types are checked so the server cannot be pointed at private hosts (set this on public servers) |
 | **Abuse** | Rate limits per address, stricter ones on sign-in and CV tools; security headers on every response |
 | **Your data** | Export everything or delete the account from Settings |
@@ -294,7 +294,7 @@ Makefile        everyday commands (make help)
 | **Job boards** | JobSpy: LinkedIn · Indeed · Glassdoor · Bayt, with per-board health and back-off |
 | **CV** | pypdf · pdfminer.six · LaTeX templates compiled by Tectonic · Reactive Resume REST API and JSON |
 | **AI** | Provider-agnostic LLM client: Ollama · Claude · OpenAI · Groq · OpenRouter · DeepSeek · Qwen · Kimi · GLM · Grok · any OpenAI-compatible endpoint; JSON mode with fallbacks; fact guard |
-| **Mail & auth** | Gmail API (read-only OAuth) · Firebase Auth · Google Sign-In · SMTP alerts |
+| **Mail & auth** | Gmail API (OAuth, read + archive) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
 | **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (335) · Vitest + Testing Library (42) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |

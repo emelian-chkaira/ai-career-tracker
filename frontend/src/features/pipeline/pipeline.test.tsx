@@ -57,4 +57,36 @@ describe("pipeline row", () => {
     expect(onMail).toHaveBeenCalled();
     expect(screen.getByTitle("2 e-mails").textContent).toContain("2");
   });
+
+  it("expands to every e-mail and collapses again", () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <PipelineRow
+        job={items[1]}
+        stages={["applied"]}
+        onOpen={() => {}}
+        onMail={() => {}}
+        onMove={() => {}}
+        onToggle={onToggle}
+      />,
+    );
+    expect(screen.queryByText("older")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Expand Data Engineer at Booking/ }));
+    expect(onToggle).toHaveBeenCalled();
+    rerender(
+      <PipelineRow
+        job={items[1]}
+        stages={["applied"]}
+        onOpen={() => {}}
+        onMail={() => {}}
+        onMove={() => {}}
+        onToggle={onToggle}
+        expanded
+      />,
+    );
+    expect(screen.getByText("older")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Collapse Data Engineer at Booking/ }).getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
 });

@@ -14,12 +14,16 @@ export function PipelineRow({
   onOpen,
   onMail,
   onMove,
+  expanded = false,
+  onToggle,
 }: {
   job: PipeJob;
   stages: string[];
   onOpen(): void;
   onMail(): void;
   onMove(stage: string): void;
+  expanded?: boolean;
+  onToggle?(): void;
 }) {
   const due = !!j.follow_up_at && new Date(j.follow_up_at) <= new Date();
   const mail = j.emails?.[0];
@@ -29,7 +33,20 @@ export function PipelineRow({
     .join(" · ");
   return (
     <li className="pl-row" draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", String(j.id))}>
-      <Logo c={j.company} />
+      <span className="pl-lead">
+        {onToggle && (
+          <button
+            type="button"
+            className="pl-chev"
+            onClick={onToggle}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${j.title} at ${j.company.name}`}
+          >
+            {expanded ? "▾" : "▸"}
+          </button>
+        )}
+        <Logo c={j.company} />
+      </span>
       <b className="pl-co" title={j.company.name}>
         {j.company.name}
         {count > 1 && (
@@ -78,6 +95,37 @@ export function PipelineRow({
           </option>
         ))}
       </select>
+      {expanded && (
+        <div className="pl-more">
+          <p className="small muted">
+            {[j.city || j.location, j.applied_at ? `applied ${day(j.applied_at)}` : null].filter(Boolean).join(" · ") ||
+              "No details yet"}
+            {j.follow_up_at && ` · follow up ${day(j.follow_up_at)}${j.follow_up_note ? `: ${j.follow_up_note}` : ""}`}
+          </p>
+          {count ? (
+            <ul>
+              {j.emails!.map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    onClick={onMail}
+                    style={{ ["--c" as string]: COLOR[m.category] ?? "var(--brand)" }}
+                  >
+                    <em>{label(m.category)}</em>
+                    <span>
+                      <b>{m.subject || "(no subject)"}</b>
+                      {m.summary ? ` – ${m.summary}` : ""}
+                    </span>
+                    <time>{day(m.received_at)}</time>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="small muted">No e-mails linked to this application.</p>
+          )}
+        </div>
+      )}
     </li>
   );
 }

@@ -376,7 +376,7 @@ def test_gmail_oauth_flow(client, make_user, db, monkeypatch):
     assert client.post("/api/v1/mail/gmail/start", headers=h).status_code == 400  # not configured
     monkeypatch.setattr(settings, "google_client_secret", "shh")
     url = client.post("/api/v1/mail/gmail/start", headers=h).json()["url"]
-    assert url.startswith("https://accounts.google.com/") and "gmail.readonly" in url and "access_type=offline" in url
+    assert url.startswith("https://accounts.google.com/") and "gmail.modify" in url and "access_type=offline" in url
     state = url.split("state=")[1].split("&")[0]
     monkeypatch.setattr(
         gm, "exchange", lambda code: {"refresh_token": "r-token", "access_token": "a", "email": "me@gmail.com"}
@@ -487,3 +487,129 @@ def test_auto_apply_high_confidence_and_undo(client, make_user, db, monkeypatch)
     assert db.get(UserJob, (uid, j.id)).stage == "applied"
     assert client.post(f"/api/v1/mail/events/{evs['b'].id}/undo", headers=h).status_code == 400
     assert client.get("/api/v1/mail/sync-history", headers=h).status_code == 200
+
+
+def test_rejection_reaches_the_pipeline_by_short_name_or_for_an_unknown_employer(client, make_user, db, monkeypatch):
+    import uuid
+
+    from app.models import Company, Job, MailEvent, UserJob
+    from app.services import llm_service as llm
+    from app.services import mail_classifier as mc
+
+    h, _ = make_user()
+    uid = uuid.UUID(client.get("/api/v1/auth/me", headers=h).json()["id"])
+    sap = Company(name="SAP")
+    other = Company(name="SAP Italia")  # a longer name that merely starts with the same word
+    db.add_all([sap, other])
+    db.flush()
+    role = "Working Student Full-Stack Software Developer for Applied AI Topics"
+    job = Job(company_id=sap.id, title=role, url="https://sap.example/1", source="test")
+    db.add(job)
+    db.flush()
+    db.add(UserJob(user_id=uid, job_id=job.id, stage="applied"))
+    db.commit()
+
+    answers = {
+        "a": ("SAP IT Business Systeme", role),  # the mail uses the legal name, the pipeline has "SAP"
+        "b": ("Acrisure", "International Business Development Internship"),  # never in the directory
+        "c": ("Viking", None),  # a rejection that names no role is still kept
+    }
+
+    def classify(cfg, mail):
+        company, r = answers[mail["message_id"]]
+        return dict(
+            category="rejection",
+            company=company,
+            role=r,
+            location=None,
+            event_date=None,
+            summary="Rejected",
+            confidence=0.97,
+            classifier="t",
+        )
+
+    monkeypatch.setattr(mc, "classify", classify)
+    mails = [
+        dict(message_id=i, subject="Your application", body="application", sender="x", sender_addr="", date=None)
+        for i in answers
+    ]
+    st = mc.process(db, uid, llm.Cfg("ollama", "m", None, None), mails, auto_apply=0.9)
+    assert st["auto_applied"] == 3
+    evs = {e.message_id: e for e in db.query(MailEvent)}
+    assert evs["a"].job_id == job.id and db.get(UserJob, (uid, job.id)).stage == "rejected"
+    acr = db.query(Company).filter_by(name="Acrisure").one()  # created without a website, so the crawler ignores it
+    assert acr.website is None and evs["b"].company_id == acr.id
+    assert db.get(UserJob, (uid, evs["b"].job_id)).stage == "rejected"
+    assert db.get(UserJob, (uid, evs["c"].job_id)).stage == "rejected"
+
+
+def test_archive_in_gmail_by_hand_in_bulk_and_after_a_sync(client, make_user, db, monkeypatch):
+    import uuid
+
+    from app.core.secretbox import seal
+    from app.models import MailAccount, MailEvent
+    from app.services import gmail_service as gm
+
+    h, _ = make_user()
+    uid = uuid.UUID(client.get("/api/v1/auth/me", headers=h).json()["id"])
+    acc = MailAccount(
+        user_id=uid, provider="gmail", label="g", host="h", port=443, username="me@gmail.com", folder="INBOX",
+        days_back=60, secret_enc=seal("r-token"),
+    )  # fmt: skip
+    db.add(acc)
+    db.flush()
+    for i, status in enumerate(["accepted", "accepted", "auto"]):
+        db.add(
+            MailEvent(
+                user_id=uid, account_id=acc.id, message_id=f"<m{i}@x>", subject=f"s{i}", category="rejection",
+                status=status, confidence=0.9, classifier="t",
+            )
+        )  # fmt: skip
+    db.commit()
+    seen = []
+
+    def fake(token, ids):
+        seen.append((token, list(ids)))
+        return [i != "<m1@x>" for i in ids]  # one of them is gone from the mailbox
+
+    monkeypatch.setattr(gm, "archive", fake)
+    evs = {e["subject"]: e for e in client.get("/api/v1/mail/events", headers=h).json()["items"]}
+    assert not any(e["archived"] for e in evs.values())
+    r = client.post(f"/api/v1/mail/events/{evs['s0']['id']}/archive", headers=h)
+    assert r.status_code == 200 and r.json() == {"changed": 1}
+    r = client.post(
+        "/api/v1/mail/events/bulk", json={"ids": [e["id"] for e in evs.values()], "action": "archive"}, headers=h
+    )
+    assert r.json() == {"changed": 2}  # s0 was already archived and is not asked again
+    assert seen == [("r-token", ["<m0@x>"]), ("r-token", ["<m1@x>", "<m2@x>"])]
+    assert all(e["archived"] for e in client.get("/api/v1/mail/events", headers=h).json()["items"])
+
+    # a refused archive (old read-only permission) is an error message, not a crash
+    def refuse(token, ids):
+        raise gm.MailError("press Reconnect")
+
+    monkeypatch.setattr(gm, "archive", refuse)
+    e = db.query(MailEvent).filter_by(message_id="<m0@x>").one()
+    e.archived_at = None
+    db.commit()
+    r = client.post(f"/api/v1/mail/events/{e.id}/archive", headers=h)
+    assert r.status_code == 400 and "Reconnect" in r.json()["detail"]
+
+
+def test_gmail_archive_removes_inbox_and_adds_the_label(monkeypatch):
+    from app.services import gmail_service as gm
+
+    calls = []
+    monkeypatch.setattr(gm, "access_token", lambda rt: "tok")
+    monkeypatch.setattr(
+        gm,
+        "_get",
+        lambda path, tok, **q: (
+            {"labels": [{"id": "L9", "name": "Job search"}]} if path == "/labels" else {"messages": [{"id": "abc"}]}
+        ),
+    )
+    monkeypatch.setattr(gm, "_post", lambda path, tok, body: calls.append((path, body)) or {})
+    done = gm.archive("rt", ["gmail-xyz", "<a@b>", "bad id"])
+    assert done == [True, True, False]
+    assert calls[0] == ("/messages/xyz/modify", {"removeLabelIds": ["INBOX"], "addLabelIds": ["L9"]})
+    assert calls[1][0] == "/messages/abc/modify"

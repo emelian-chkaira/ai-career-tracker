@@ -67,8 +67,8 @@ export function InboxPage() {
             Inbox assistant
           </h1>
           <p>
-            Your job-search mail, sorted for you. We read your Gmail <b>read-only</b> and pick out the replies that
-            matter: interviews, tests, offers and, yes, the rejections too.
+            Your job-search mail, sorted for you. We read your Gmail and pick out the replies that matter: interviews,
+            tests, offers and, yes, the rejections too.
           </p>
         </div>
         <div className="inbox-banner-n">
@@ -112,6 +112,7 @@ function Connection({
   const [days, setDays] = usePersisted("inbox:days", 60);
   const [consent, setConsent] = useState(false);
   const [auto, setAuto] = useState(false);
+  const [autoArchive, setAutoArchive] = usePersisted("inbox:archive", false);
   const a = accs.data?.[0];
   const usesExternalAi = !!ai?.provider && ai.provider !== "ollama";
   const refresh = () => {
@@ -148,7 +149,13 @@ function Connection({
     setMsg("");
     setProg({ phase: "starting" });
     try {
-      const { task_id } = await startMailSync({ account_id: a.id, days, consent, auto_apply: auto });
+      const { task_id } = await startMailSync({
+        account_id: a.id,
+        days,
+        consent,
+        auto_apply: auto,
+        auto_archive: auto && autoArchive,
+      });
       for (let i = 0; i < 1200; i++) {
         await new Promise((r) => setTimeout(r, 1500));
         const t = await getMailSyncStatus(task_id);
@@ -193,7 +200,7 @@ function Connection({
               You sign in on <b>Google's own page</b>. No password is shared.
             </li>
             <li>
-              <b>Read-only</b>: nothing is deleted, moved or marked as read.
+              <b>Careful</b>: nothing is deleted or marked as read. The only change is archiving the e-mails you choose.
             </li>
             <li>
               Only extracted facts (company, role, status) are kept, <b>never the e-mail text</b>.
@@ -290,6 +297,16 @@ function Connection({
         <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Move my pipeline
         automatically when the AI is very confident (90%+) and the job is known. You can undo each one.
       </label>
+      <label className="small">
+        <input
+          type="checkbox"
+          checked={autoArchive && auto}
+          disabled={!auto}
+          onChange={(e) => setAutoArchive(e.target.checked)}
+        />{" "}
+        Also archive those e-mails in Gmail (out of the inbox, labelled “Job search”, never deleted). Needs the archive
+        permission: press Reconnect once.
+      </label>
       <SyncHistory />
       {usesExternalAi && (
         <label className="small">
@@ -372,7 +389,21 @@ function Review() {
     qc.invalidateQueries({ queryKey: ["mail-events"] });
   };
   const bulk = async (ids: number[], action: string) => {
-    await bulkMailEvents({ ids, action });
+    try {
+      const r = (await bulkMailEvents({ ids, action })) as { changed: number };
+      if (action === "archive") setNote(`Archived ${r.changed} e-mail${r.changed === 1 ? "" : "s"} in Gmail.`);
+    } catch (e) {
+      setNote("✗ " + errText(e));
+    }
+    qc.invalidateQueries({ queryKey: ["mail-events"] });
+  };
+  const archive = async (id: number) => {
+    try {
+      await actOnMailEvent(id, "archive");
+      setNote("Archived in Gmail.");
+    } catch (e) {
+      setNote("✗ " + errText(e));
+    }
     qc.invalidateQueries({ queryKey: ["mail-events"] });
   };
   const counts = all.data?.counts;
@@ -398,6 +429,7 @@ function Review() {
       if (cur && cur.status === "new") act(cur.id, "dismiss");
     },
   });
+  const toArchive = items.filter((e) => !e.archived && e.status !== "new").map((e) => e.id);
   const sure = items.filter((e) => e.confidence >= 0.75 && e.status === "new").map((e) => e.id);
   return (
     <div className="stack ireview">
@@ -438,6 +470,15 @@ function Review() {
         {!!sure.length && (
           <button className="btn small" onClick={() => bulk(sure, "accept")}>
             Accept {sure.length} confident
+          </button>
+        )}
+        {!!toArchive.length && (
+          <button
+            className="btn small"
+            onClick={() => bulk(toArchive, "archive")}
+            title="Out of your Gmail inbox, labelled “Job search”; nothing is deleted"
+          >
+            Archive {toArchive.length} in Gmail
           </button>
         )}
         {!!items.length && (
@@ -582,6 +623,17 @@ function Review() {
                             {e.job ? "Accept & update pipeline" : "Keep"}
                           </button>
                         </span>
+                      )}
+                      {e.archived ? (
+                        <span className="chip ok" title="Out of your Gmail inbox, labelled “Job search”">
+                          Archived in Gmail
+                        </span>
+                      ) : (
+                        e.status !== "new" && (
+                          <button className="btn ghost small" onClick={() => archive(e.id)}>
+                            Archive in Gmail
+                          </button>
+                        )
                       )}
                     </div>
                   </div>

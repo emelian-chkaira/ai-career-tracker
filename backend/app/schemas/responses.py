@@ -807,6 +807,7 @@ class MailEventOut(Out):
     job_id: int | None
     job: LinkedJob | None
     suggested_stage: str | None
+    archived: bool
 
 
 class MailCounts(Out):

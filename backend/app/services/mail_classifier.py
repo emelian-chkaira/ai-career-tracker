@@ -3,6 +3,7 @@
 An AI model (any provider from llm_service) reads each message and returns the category, company, role and dates.
 A cheap keyword pre-filter only decides which messages are worth sending to the model at all (it never classifies anything)."""
 
+import datetime as dt
 import re
 import time
 
@@ -14,6 +15,7 @@ from app.repositories import mail as mail_repo
 from app.repositories import pipeline as pipeline_repo
 from app.repositories import tracking as tracking_repo
 
+from . import gmail_service as gm
 from . import llm_service as llm
 
 CATEGORIES = ("application_received", "interview_invite", "assessment", "offer", "rejection", "recruiter_outreach")
@@ -84,15 +86,26 @@ def _norm(s: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
 
 
-def link(db: Session, user_id, res: dict, sender_addr: str = "") -> tuple[int | None, int | None]:
-    """Find the company (by name, then by the sender's domain) and the user's pipeline job at that company (best title overlap)."""
-    cid = None
-    n = _norm(res.get("company"))
-    if n and len(n) >= 3:
-        rows = mail_repo.companies_named_like(db, res["company"][:40])
+def _company_named(db: Session, name: str | None) -> int | None:
+    """The employer's id by its name; when the mail uses a longer legal name ("SAP IT Business Systeme"), by its first words ("SAP")."""
+    words = (name or "").split()
+    for k in range(len(words), 0, -1):
+        part = " ".join(words[:k])
+        n = _norm(part)
+        if len(n) < 3:
+            break
+        rows = mail_repo.companies_named_like(db, part[:40])
+        if k < len(words):  # a shortened name must be the employer's whole name, not a word inside another name
+            rows = [r for r in rows if _norm(r[1]) == n]
         best = sorted(rows, key=lambda r: (_norm(r[1]) != n, abs(len(_norm(r[1])) - len(n))))
         if best:
-            cid = best[0][0]
+            return best[0][0]
+    return None
+
+
+def link(db: Session, user_id, res: dict, sender_addr: str = "") -> tuple[int | None, int | None]:
+    """Find the company (by name, then by the sender's domain) and the user's pipeline job at that company (best title overlap)."""
+    cid = _company_named(db, res.get("company"))
     if not cid and sender_addr and "@" in sender_addr:
         dom = sender_addr.split("@")[1].split(".")[-2] if sender_addr.count(".") else ""
         if len(dom) >= 4:
@@ -137,15 +150,20 @@ def _words(s: str | None) -> set[str]:
 
 
 def add_applied_job(db: Session, user_id, ev: MailEvent) -> int | None:
-    """You applied for a role the crawler never collected: keep it in the pipeline anyway. Stored as a closed entry, so it never shows up in search."""
-    if ev.job_id or ev.category != "application_received" or not ev.company_id or not _words(ev.role):
+    """You applied (or were answered) for a role the crawler never collected: keep it in the pipeline anyway. Stored as a closed entry, so it never shows up in search."""
+    if ev.job_id or ev.category not in STAGE_OF or not (ev.company_id or ev.company):
         return ev.job_id
-    url = f"email://{user_id}/{ev.company_id}/{_norm(ev.role)}"
+    if not _words(ev.role) and ev.category != "rejection":
+        return (
+            None  # a rejection is always kept, even when the mail names no role; other mails need one to be told apart
+        )
+    if not ev.company_id:
+        ev.company_id = mail_repo.company_for_mail(db, ev.company)
+    title = ev.role if _words(ev.role) else f"Application at {ev.company or 'this employer'}"
+    url = f"email://{user_id}/{ev.company_id}/{_norm(title)}"
     j = jobs_repo.by_url(db, url)
     if not j:
-        j = Job(
-            company_id=ev.company_id, title=ev.role, location=ev.location, url=url, source="email", status="expired"
-        )
+        j = Job(company_id=ev.company_id, title=title, location=ev.location, url=url, source="email", status="expired")
         db.add(j)
         db.flush()
     ev.job_id = j.id
@@ -214,7 +232,7 @@ def process(
             auto_apply is not None
             and res["confidence"] >= auto_apply
             and res["category"] in STAGE_OF
-            and (jid or res["category"] == "application_received")
+            and (jid or res["category"] == "rejection" or _words(res.get("role")))
         ):  # high confidence: apply it, the user can undo
             db.flush()
             if not add_applied_job(db, user_id, ev):
@@ -251,6 +269,7 @@ def apply_stage(db: Session, user_id, ev: MailEvent, job_id: int | None = None) 
         meta={"mail_event_id": ev.id, "category": ev.category},
     )
     ts.change_stage(db, user_id, jid, stage, source="email", uj=uj)
+    db.flush()  # a second mail about the same job in this batch must find this row, not insert another
     return stage
 
 
@@ -275,3 +294,24 @@ def undo_auto(db: Session, user_id, ev: MailEvent) -> str | None:
     db.delete(uj)
     db.delete(last)
     return None
+
+
+def archive_in_gmail(db: Session, user_id, events) -> dict:
+    """Archive these e-mails in the mailbox they came from. Raises MailError when Gmail refuses (for example the old read-only permission)."""
+    from app.core.secretbox import unseal
+
+    accounts = {a.id: a for a in mail_repo.gmail_accounts(db, user_id)}
+    if not accounts:
+        raise gm.MailError("Connect Gmail in the Inbox to archive e-mails.")
+    by_account: dict[int, list[MailEvent]] = {}
+    for e in events:
+        if not e.archived_at:
+            by_account.setdefault(e.account_id if e.account_id in accounts else min(accounts), []).append(e)
+    done = missing = 0
+    for aid, evs in by_account.items():
+        found = gm.archive(unseal(accounts[aid].secret_enc) or "", [e.message_id for e in evs])
+        for e, ok in zip(evs, found, strict=True):
+            e.archived_at = dt.datetime.now(dt.UTC)  # a message that is gone from the mailbox needs no archiving either
+            done += ok
+            missing += not ok
+    return {"archived": done, "missing": missing}

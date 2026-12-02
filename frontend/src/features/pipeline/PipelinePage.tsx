@@ -50,6 +50,7 @@ export function PipelinePage() {
   const [picked, setPicked] = useState<string[]>([]);
   const [find, setFind] = useState("");
   const [mailOf, setMailOf] = useState<number | null>(null);
+  const [wide, setWide] = useState<number[]>([]);
   if (!data) return <p className="muted">Loading…</p>;
   const stages = data.stages.filter((s) => s !== "skipped");
   const mine = data.items.filter((j) => stages.includes(j.stage ?? ""));
@@ -59,6 +60,8 @@ export function PipelinePage() {
   const groups = byAttention(current === "all" ? stages : [current])
     .map((s) => ({ stage: s, items: shown.filter((j) => j.stage === s) }))
     .filter((g) => g.items.length);
+  const shownIds = groups.flatMap((g) => g.items.map((j) => j.id));
+  const allWide = !!shownIds.length && shownIds.every((id) => wide.includes(id));
   const mailJob = data.items.find((j) => j.id === mailOf);
   const drop = (s: string, e: React.DragEvent) => {
     e.preventDefault();
@@ -148,6 +151,14 @@ export function PipelinePage() {
                   value={find}
                   onChange={(e) => setFind(e.target.value)}
                 />
+                <button
+                  type="button"
+                  className="linkbtn"
+                  onClick={() => setWide(allWide ? [] : shownIds)}
+                  aria-label={allWide ? "Collapse all cards" : "Expand all cards"}
+                >
+                  {allWide ? "Collapse all" : "Expand all"}
+                </button>
                 {filtered && (
                   <>
                     <span className="small muted">
@@ -202,6 +213,10 @@ export function PipelinePage() {
                             onOpen={() => setOpen(j.id)}
                             onMail={() => setMailOf(j.id)}
                             onMove={(to) => set.mutate({ id: j.id, stage: to })}
+                            expanded={wide.includes(j.id)}
+                            onToggle={() =>
+                              setWide(wide.includes(j.id) ? wide.filter((x) => x !== j.id) : [...wide, j.id])
+                            }
                           />
                         ))}
                       </ul>

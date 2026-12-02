@@ -1,5 +1,6 @@
-"""Gmail through Google OAuth 2.0 (read-only scope). The user signs in on Google's own page; we only keep a revocable refresh token (encrypted).
-Messages are read with the Gmail API (messages.list / messages.get) - nothing is changed, deleted or marked as read."""
+"""Gmail through Google OAuth 2.0 (gmail.modify scope). The user signs in on Google's own page; we only keep a revocable refresh token (encrypted).
+Messages are read with the Gmail API (messages.list / messages.get). The only thing ever changed is the label of a message the user
+chose to archive (INBOX removed, "Job search" added): nothing is deleted, sent or marked as read."""
 
 import base64
 import datetime as dt
@@ -14,7 +15,7 @@ import jwt
 from app.core.config import settings
 from app.services.mail_service import MAX_BODY, MailError, html_to_text
 
-SCOPES = "https://www.googleapis.com/auth/gmail.readonly openid email"
+SCOPES = "https://www.googleapis.com/auth/gmail.modify openid email"
 AUTH_URL, TOKEN_URL, API = (
     "https://accounts.google.com/o/oauth2/v2/auth",
     "https://oauth2.googleapis.com/token",
@@ -125,6 +126,18 @@ def _get(path: str, token: str, **params) -> dict:
     return r.json()
 
 
+def _post(path: str, token: str, body: dict) -> dict:
+    try:
+        r = httpx.post(API + path, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+    except httpx.HTTPError as e:
+        raise MailError(f"cannot reach Gmail ({str(e)[:60]})") from e
+    if r.status_code == 403 and ("insufficient" in r.text.lower() or "scope" in r.text.lower()):
+        raise MailError("Gmail only lets this app read until you press Reconnect and accept the permission to archive.")
+    if r.status_code not in (200, 201):
+        raise MailError(f"Gmail error {r.status_code}: {r.text[:120]}")
+    return r.json()
+
+
 def test(refresh_token: str) -> dict:
     p = _get("/profile", access_token(refresh_token))
     return {"ok": True, "messages": p.get("messagesTotal", 0)}
@@ -173,21 +186,56 @@ def web_link(message_id: str) -> str:
     return "https://mail.google.com/mail/u/0/#search/rfc822msgid%3A" + quote(message_id.strip().strip("<>"), safe="")
 
 
-def read(refresh_token: str, message_id: str) -> dict | None:
-    """One message, fetched live to show it on screen (the text is never stored). None when the mailbox no longer has it."""
+def _own_id(tok: str, message_id: str) -> str | None:
+    """Gmail's own id of a message, from its id here (our "gmail-<id>" or the Message-ID header). None when it is gone."""
     own_id = message_id[6:] if message_id.startswith("gmail-") else ""
     header_id = "" if own_id else message_id.strip().strip("<>")
     if own_id and not own_id.isalnum():
         return None
     if not own_id and (not header_id or any(c.isspace() for c in header_id)):
         return None  # the sender chose this value: no extra search words
+    if own_id:
+        return own_id
+    found = _get("/messages", tok, q=f"rfc822msgid:{header_id}", maxResults=1).get("messages", [])
+    return found[0]["id"] if found else None
+
+
+def read(refresh_token: str, message_id: str) -> dict | None:
+    """One message, fetched live to show it on screen (the text is never stored). None when the mailbox no longer has it."""
     tok = access_token(refresh_token)
-    if not own_id:
-        found = _get("/messages", tok, q=f"rfc822msgid:{header_id}", maxResults=1).get("messages", [])
-        if not found:
-            return None
-        own_id = found[0]["id"]
-    return _from_api(_get(f"/messages/{own_id}", tok, format="full"), READ_BODY)
+    own_id = _own_id(tok, message_id)
+    return _from_api(_get(f"/messages/{own_id}", tok, format="full"), READ_BODY) if own_id else None
+
+
+LABEL = "Job search"
+
+
+def _label_id(tok: str) -> str | None:
+    """The "Job search" label, created on first use. None when Gmail refuses it: archiving still works without the label."""
+    try:
+        for lb in _get("/labels", tok).get("labels", []):
+            if lb.get("name") == LABEL:
+                return lb["id"]
+        return _post(
+            "/labels", tok, {"name": LABEL, "labelListVisibility": "labelShow", "messageListVisibility": "show"}
+        )["id"]
+    except MailError:
+        return None
+
+
+def archive(refresh_token: str, message_ids: list[str]) -> list[bool]:
+    """Take these messages out of the inbox and give them the "Job search" label. One answer per message: False when it is no longer in the mailbox."""
+    tok = access_token(refresh_token)
+    label = _label_id(tok)
+    done = []
+    for mid in message_ids:
+        own = _own_id(tok, mid)
+        if own:
+            _post(
+                f"/messages/{own}/modify", tok, {"removeLabelIds": ["INBOX"], "addLabelIds": [label] if label else []}
+            )
+        done.append(bool(own))
+    return done
 
 
 def fetch(refresh_token: str, days: int = 60, limit: int = 400) -> list[dict]:

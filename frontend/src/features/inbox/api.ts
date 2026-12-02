@@ -20,6 +20,7 @@ export type Ev = {
   company_known?: string | null;
   job?: { id: number; title: string } | null;
   suggested_stage?: string | null;
+  archived?: boolean;
 };
 export type Account = {
   id: number;
