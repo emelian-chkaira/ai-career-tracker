@@ -7,6 +7,8 @@ from app.models import Company, Job
 
 _STUDENT_TYPES = ("internship", "traineeship")
 _READABLE = (Company.website.is_not(None)) | (Company.ats_slug.is_not(None))
+# an employer never visited is tried once even without a website: the scan looks the website up (and then reads the career page)
+_NEVER_TRIED = Company.last_scan.is_(None)
 _NOT_BOARD = Company.ats.is_(None) | ~Company.ats.like(
     "board:%"
 )  # board-level sources are scanned per board, never per company
@@ -43,9 +45,9 @@ def company_names_lower(db: Session) -> set[str]:
 
 # ------------------------------------------------------------------ which employers to read
 def readable_ids(db: Session, unscanned: bool = False, due_before=None) -> list[int]:
-    q = select(Company.id).where(_READABLE, _NOT_BOARD)
+    q = select(Company.id).where((_READABLE | _NEVER_TRIED) if unscanned else _READABLE, _NOT_BOARD)
     if unscanned:
-        q = q.where(Company.last_scan.is_(None))
+        q = q.where(_NEVER_TRIED)
     if due_before is not None:
         q = q.where(Company.next_scan.is_(None) | (Company.next_scan <= due_before))
     return list(db.scalars(q))
@@ -87,10 +89,13 @@ def ids_for_student_pages(db: Session) -> list[int]:
 def due_ids(db: Session, now, skip: list[int], fresh_limit: int, total: int) -> list[int]:
     """Employers whose next visit has come. Up to `fresh_limit` never-read ones first (new countries fill fast), then those with open jobs."""
     has_open = exists().where(Job.company_id == Company.id, Job.status == "open")
-    q = select(Company.id).where(_READABLE, _NOT_BOARD, (Company.next_scan.is_(None)) | (Company.next_scan <= now))
+    due = (Company.next_scan.is_(None)) | (Company.next_scan <= now)
+    q = select(Company.id).where(_READABLE, _NOT_BOARD, due)
+    never = select(Company.id).where(_NEVER_TRIED, _NOT_BOARD, due)
     if skip:
         q = q.where(Company.id.not_in(skip))
-    fresh = list(db.scalars(q.where(Company.last_scan.is_(None)).order_by(Company.id.desc()).limit(fresh_limit)))
+        never = never.where(Company.id.not_in(skip))
+    fresh = list(db.scalars(never.order_by(Company.id.desc()).limit(fresh_limit)))
     rest = list(
         db.scalars(
             q.where(Company.id.not_in(fresh or [-1]))

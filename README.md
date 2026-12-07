@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml/badge.svg?branch=main" alt="Backend CI"></a>
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml/badge.svg?branch=main" alt="Frontend CI"></a>
-  <img src="https://img.shields.io/badge/tests-351_backend_+_43_frontend-15803d" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-352_backend_+_43_frontend-15803d" alt="Tests">
   <img src="https://img.shields.io/badge/licence-MIT-6e7681" alt="MIT">
   <img src="https://img.shields.io/badge/deployed_on-Render-46E3B7?logo=render&logoColor=white" alt="Deployed on Render">
   <img src="https://img.shields.io/badge/database-Neon_Postgres-00E599?logo=postgresql&logoColor=white" alt="Neon Postgres">
@@ -332,7 +332,7 @@ Makefile        everyday commands (make help)
 | **Mail & auth** | Gmail API (OAuth, read, archive, send) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
-| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (351) · Vitest + Testing Library (43) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
+| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (352) · Vitest + Testing Library (43) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
 | **Ops** | Docker Compose · Caddy (HTTPS) · Render · Neon Postgres · Oracle Cloud free tier · GitHub Actions CI |
 
 ## 🌍 Deployment and CI/CD
@@ -442,7 +442,7 @@ Automatic runs search for internships in each country's own language (Praktikum,
 <summary><b>Tests, media and deployment</b></summary>
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 351 tests on a real Postgres
+cd backend && .venv/bin/python -m pytest tests -q   # 352 tests on a real Postgres
 cd frontend && npx vitest run && npx playwright test # 42 unit tests, then 8 end-to-end (app must be running)
 make lint                                             # Ruff, ESLint, Prettier, as CI runs them (Node 20.19+)
 cd frontend && npm run media                         # re-make screenshots and the demo video

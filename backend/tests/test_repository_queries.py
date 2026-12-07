@@ -57,6 +57,18 @@ def test_which_employers_to_read(db):
     db.commit()
 
 
+def test_an_employer_without_a_website_is_tried_once(db):
+    a, _b = _two_employers(db)
+    c = ing.add_company(db, "Nowebsite")  # never visited and no website yet: the scan looks the website up
+    db.commit()
+    assert c.website is None and c.id in crawl.readable_ids(db, unscanned=True)
+    assert c.id not in crawl.readable_ids(db) and crawl.due_ids(db, NOW(), [], 5, 5)[0] == c.id
+    c.last_scan = NOW()  # tried: from now on it needs a website to be read again
+    db.commit()
+    assert c.id not in crawl.readable_ids(db, unscanned=True)
+    assert c.id not in crawl.due_ids(db, NOW(), [], 5, 5)
+
+
 def test_finding_and_counting(db):
     a, b = _two_employers(db)
     assert {c.id for c in crawl.all_companies(db)} == {a.id, b.id}

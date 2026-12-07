@@ -429,6 +429,20 @@ function Review() {
       if (cur && cur.status === "new") act(cur.id, "dismiss");
     },
   });
+  const handled = (all.data?.items ?? []).filter((e) => !e.archived && e.status !== "new").map((e) => e.id);
+  const archiveAll = async () => {
+    let n = 0;
+    try {
+      for (let i = 0; i < handled.length; i += 500) {
+        const r = (await bulkMailEvents({ ids: handled.slice(i, i + 500), action: "archive" })) as { changed: number };
+        n += r.changed;
+      }
+      setNote(`Archived ${n} e-mail${n === 1 ? "" : "s"} in Gmail.`);
+    } catch (e) {
+      setNote("✗ " + errText(e));
+    }
+    qc.invalidateQueries({ queryKey: ["mail-events"] });
+  };
   const toArchive = items.filter((e) => !e.archived && e.status !== "new").map((e) => e.id);
   const sure = items.filter((e) => e.confidence >= 0.75 && e.status === "new").map((e) => e.id);
   return (
@@ -479,6 +493,15 @@ function Review() {
             title="Out of your Gmail inbox, labelled “Job search”; nothing is deleted"
           >
             Archive {toArchive.length} in Gmail
+          </button>
+        )}
+        {handled.length > toArchive.length && (
+          <button
+            className="btn small"
+            onClick={archiveAll}
+            title="Every e-mail you have kept, dismissed or that moved your pipeline; nothing is deleted"
+          >
+            Archive everything handled ({handled.length})
           </button>
         )}
         {!!items.length && (
