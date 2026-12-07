@@ -493,36 +493,51 @@ def tavily_left(api_key: str) -> int | None:
         return None
 
 
-# Reoon's answers: dead addresses are never written to; "catch_all" and "unknown" mean the server would not say
-DEAD = {"invalid", "disabled", "disposable", "inbox_full", "spamtrap"}
-VERDICTS = DEAD | {"safe", "role_account", "catch_all", "unknown"}
+# What a check can say. Dead addresses are never written to; "catch_all" and "unknown" mean the server would not say
+DEAD = {"invalid", "disabled", "disposable", "inbox_full", "spamtrap", "do_not_mail"}
+ZEROBOUNCE = "https://api-eu.zerobounce.net/v2"  # their EU servers; the key goes in the request body, never the URL
+
+
+def zerobounce_verdict(status: str, sub: str) -> str | None:
+    """ZeroBounce's status and sub_status as one of our verdicts. ZeroBounce files info@ or jobs@ under "do_not_mail";
+    here a shared inbox is a good address, often the only one a company publishes."""
+    if status == "valid":
+        return "role_account" if sub.startswith("role_based") else "safe"
+    if status == "invalid":
+        return "inbox_full" if sub == "mailbox_quota_exceeded" else "invalid"
+    if status == "do_not_mail":
+        if sub == "role_based":
+            return "role_account"
+        if sub == "role_based_catch_all":
+            return "catch_all"
+        if sub in ("disposable", "mx_forward"):
+            return "disposable"
+        return "spamtrap" if sub == "possible_trap" else "do_not_mail"
+    return {"catch-all": "catch_all", "unknown": "unknown", "spamtrap": "spamtrap", "abuse": "do_not_mail"}.get(status)
 
 
 def verify(api_key: str, email: str) -> tuple[str | None, str | None]:
-    """Does the mailbox exist? One Reoon check in "power" mode (can take a minute). Returns (verdict, error)."""
+    """Does the mailbox exist? One ZeroBounce check. Returns (verdict, error)."""
     try:
-        r = httpx.get(
-            "https://emailverifier.reoon.com/api/v1/verify",
-            params={"email": email, "key": api_key, "mode": "power"},
-            timeout=100,
-        )
+        r = httpx.post(f"{ZEROBOUNCE}/validate", data={"api_key": api_key, "email": email, "timeout": 60}, timeout=75)
         body = r.json()
+        status, sub = str(body.get("status") or "").lower(), str(body.get("sub_status") or "").lower()
     except httpx.HTTPError as e:
-        return None, f"cannot reach Reoon ({e.__class__.__name__})"  # the message would hold the key: it is in the URL
-    except ValueError:
-        return None, f"Reoon: HTTP {r.status_code}"
-    status = str(body.get("status") or "").lower()
-    if r.status_code == 200 and status in VERDICTS:
-        return status, None
-    return None, f"Reoon: {str(body.get('reason') or f'HTTP {r.status_code}')[:100]}"
+        return None, f"cannot reach ZeroBounce ({e.__class__.__name__})"
+    except (ValueError, AttributeError):
+        return None, f"ZeroBounce: HTTP {r.status_code}"
+    verdict = zerobounce_verdict(status, sub)
+    if r.status_code == 200 and verdict:
+        return verdict, None
+    # a wrong key and an empty balance both answer 200 with {"error": ...}
+    return None, f"ZeroBounce: {str(body.get('error') or f'HTTP {r.status_code}')[:100]}"
 
 
-def reoon_left(api_key: str) -> int | None:
+def zerobounce_left(api_key: str) -> int | None:
+    """Checks left (asking costs nothing). None when ZeroBounce does not say, which includes a wrong key (-1)."""
     try:
-        b = httpx.get(
-            "https://emailverifier.reoon.com/api/v1/check-account-balance/", params={"key": api_key}, timeout=15
-        ).json()
-        return int(b.get("remaining_daily_credits") or 0) + int(b.get("remaining_instant_credits") or 0)
+        left = int(httpx.post(f"{ZEROBOUNCE}/getcredits", data={"api_key": api_key}, timeout=15).json()["Credits"])
+        return left if left >= 0 else None
     except Exception:
         return None
 

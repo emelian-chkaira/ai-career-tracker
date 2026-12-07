@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml/badge.svg?branch=main" alt="Backend CI"></a>
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml/badge.svg?branch=main" alt="Frontend CI"></a>
-  <img src="https://img.shields.io/badge/tests-353_backend_+_43_frontend-15803d" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-354_backend_+_43_frontend-15803d" alt="Tests">
   <img src="https://img.shields.io/badge/licence-MIT-6e7681" alt="MIT">
   <img src="https://img.shields.io/badge/deployed_on-Render-46E3B7?logo=render&logoColor=white" alt="Deployed on Render">
   <img src="https://img.shields.io/badge/database-Neon_Postgres-00E599?logo=postgresql&logoColor=white" alt="Neon Postgres">
@@ -57,7 +57,7 @@ For a single company you can also have your own AI model write a personal e-mail
 |---|---|---|
 | **Gmail** (needed to send) | Sends or drafts your e-mails and notices replies, with the connection the Inbox already uses | free |
 | [**Tavily**](https://tavily.com) | Searches the web for companies whose website shows no address | free monthly allowance |
-| [**Reoon**](https://emailverifier.reoon.com) | Checks that a mailbox exists before you write to it; dead ones are dropped | free daily checks |
+| [**ZeroBounce**](https://www.zerobounce.net) | Checks that a mailbox exists before you write to it; dead ones are dropped | 100 free checks a month, then paid |
 | [**Hunter.io**](https://hunter.io) | A second source of addresses | small free allowance |
 | [**JobSpy**](https://github.com/speedyapply/JobSpy) | Addresses printed in Indeed adverts. Off unless the server sets `CAREERS_OUTREACH_ADVERTS=true`: Indeed's terms do not allow automated searching | free |
 | **Your AI model** | Writes the single-company e-mails and follow-ups | your provider's |
@@ -332,7 +332,7 @@ Makefile        everyday commands (make help)
 | **Mail & auth** | Gmail API (OAuth, read, archive, send) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
-| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (353) · Vitest + Testing Library (43) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
+| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (354) · Vitest + Testing Library (43) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
 | **Ops** | Docker Compose · Caddy (HTTPS) · Render · Neon Postgres · Oracle Cloud free tier · GitHub Actions CI |
 
 ## 🌍 Deployment and CI/CD
@@ -442,7 +442,7 @@ Automatic runs search for internships in each country's own language (Praktikum,
 <summary><b>Tests, media and deployment</b></summary>
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 353 tests on a real Postgres
+cd backend && .venv/bin/python -m pytest tests -q   # 354 tests on a real Postgres
 cd frontend && npx vitest run && npx playwright test # 42 unit tests, then 8 end-to-end (app must be running)
 make lint                                             # Ruff, ESLint, Prettier, as CI runs them (Node 20.19+)
 cd frontend && npm run media                         # re-make screenshots and the demo video

@@ -114,7 +114,7 @@ def web_search(task: dict, user_id, todo: list[dict], key: str) -> None:
     )
 
 
-# ------------------------------------------------------------------ are the addresses alive? (Reoon)
+# ------------------------------------------------------------------ are the addresses alive? (ZeroBounce)
 def check(task: dict, user_id, todo: list[dict], key: str) -> None:
     stop, tally = task["_stop"], {"fine": 0, "unsure": 0, "dead": 0}
     failures: list[str] = []
@@ -145,7 +145,7 @@ def check(task: dict, user_id, todo: list[dict], key: str) -> None:
                 break
         task["done"] += 1
 
-    with ThreadPoolExecutor(max_workers=4) as pool:  # Reoon asks for at most 5 at once
+    with ThreadPoolExecutor(max_workers=4) as pool:  # a few at once
         list(pool.map(one, todo))
     task["note"] = (
         f"Stopped. {failures[-1]}"[:200]

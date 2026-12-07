@@ -1,6 +1,6 @@
 """The user's Outreach row as a plain dict.
 
-{ "settings": {"daily_cap", "signature", "hunter_key_enc", "tavily_key_enc", "reoon_key_enc"},
+{ "settings": {"daily_cap", "signature", "hunter_key_enc", "tavily_key_enc", "zerobounce_key_enc"},
   "contacts": {"<company_id>": {"found_at", "domain", "emails": [...], "notes": [...], "links": [...]}},
   "messages": [{"id", "company_id", "company", "to", "subject", "body", "status": "sent"|"draft", ...}],
   "batch": the company list, "template": {"subject", "body"}, "filters": the last search, "checked": {address: verdict} }"""
@@ -55,7 +55,7 @@ def cv(user_id) -> tuple[str, bytes] | None:
 
 
 def key(user_id, service: str) -> str | None:
-    """The saved key of "hunter", "tavily" or "reoon"."""
+    """The saved key of "hunter", "tavily" or "zerobounce"."""
     return unseal(load(user_id)["settings"].get(f"{service}_key_enc"))
 
 

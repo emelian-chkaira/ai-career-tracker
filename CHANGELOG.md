@@ -10,7 +10,7 @@ To release: add an entry here, then set the same number in `backend/app/version.
 ### Added
 - **Outreach**, a new page to ask companies for an internship or a job: filter companies from your job preferences, your Watchlist or your Pipeline, find the address each one publishes, and send one e-mail per company from your own Gmail or save drafts.
 - Addresses are read from job adverts, your inbox and company websites (with a headless browser for pages built with JavaScript). Nothing is guessed.
-- Optional lookup services with your own keys, entered in Settings → Integrations: Tavily (web search), Reoon (does the mailbox exist) and Hunter.io. Indeed adverts through JobSpy, if the server allows it.
+- Optional lookup services with your own keys, entered in Settings → Integrations: Tavily (web search), ZeroBounce (does the mailbox exist) and Hunter.io. Indeed adverts through JobSpy, if the server allows it.
 - A daily sending limit, one e-mail per company, follow-ups after a week, reply tracking, and AI-written e-mails for a single company with a fact check.
 - "Write to them" on a job opens that company in Outreach.
 - Job e-mails can be archived in Gmail, by hand or after a sync.
@@ -26,6 +26,7 @@ To release: add an entry here, then set the same number in `backend/app/version.
 ### Fixed
 - Rejection e-mails reach the Pipeline even for unknown employers or e-mails that name no role.
 - Jobs an employer still lists are no longer removed.
+- The Outreach country filter lists only companies based in the chosen countries, not companies elsewhere that have a job there.
 - An `e-mail us` link on a website no longer makes the Outreach lookup of that company fail.
 - An employer with no website is tried once, so the crawler can find its website and career page.
 

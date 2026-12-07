@@ -279,5 +279,7 @@ def web_queue(d: dict, listed: list[dict]) -> list[dict]:
 
 
 def check_queue(listed: list[dict]) -> list[dict]:
-    """Companies still to be written to whose picked address was not checked yet."""
-    return [r for r in listed if r["status"] in ("ready", "not confirmed tech") and r["to"] and not r["verdict"]]
+    """Companies still to be written to whose picked address was not checked yet, the ticked ones first: checks can cost
+    money and run out."""
+    todo = [r for r in listed if r["status"] in ("ready", "not confirmed tech") and r["to"] and not r["verdict"]]
+    return sorted(todo, key=lambda r: not r["included"])

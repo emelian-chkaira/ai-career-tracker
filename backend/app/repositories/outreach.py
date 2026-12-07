@@ -43,7 +43,9 @@ def _known_tech():
 def _conditions(f, only: list[int] | None, skip: set[int]) -> list:
     cond = [or_(Company.website.is_not(None), Company.careers_url.is_not(None))]
     in_country = [Job.countries.overlap(f.countries)] if f.countries else []
-    if f.internships_only or f.domain or f.sectors:  # then the matching posting itself has to be in those countries
+    if f.countries:  # where the company is based, as the country picker counts them
+        cond.append(Company.country.in_(f.countries))
+    if f.internships_only or f.domain or f.sectors:  # and the matching posting has to be in those countries too
         wanted = [*_open_jobs(), *in_country]
         if f.internships_only:
             wanted.append(Job.job_type.in_(STUDENT))
@@ -52,8 +54,6 @@ def _conditions(f, only: list[int] | None, skip: set[int]) -> list:
         if f.sectors:
             wanted.append(Job.sector.in_(f.sectors))
         cond.append(exists().where(*wanted))
-    elif f.countries:
-        cond.append(or_(Company.country.in_(f.countries), exists().where(*_open_jobs(), *in_country)))
     cities = [c.strip() for c in f.city.split(",") if c.strip()]
     if cities:
         cond.append(
@@ -95,16 +95,6 @@ def match(db: Session, f, only: list[int] | None, skip: set[int], limit: int) ->
         .limit(limit)
     ).all()
     return total, known, [dict(r._mapping) for r in rows]
-
-
-def job_countries(db: Session, ids: list[int], countries: list[str]) -> dict[int, str]:
-    """For companies based elsewhere: one of the wanted countries where they have an open job."""
-    rows = db.execute(
-        select(Job.company_id, Job.country).where(
-            Job.company_id.in_(ids), Job.status == "open", Job.country.in_(countries)
-        )
-    ).all()
-    return {cid: country for cid, country in rows}
 
 
 def company_counts(db: Session) -> list[tuple[str, int]]:

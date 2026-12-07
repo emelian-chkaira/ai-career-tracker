@@ -10,7 +10,7 @@ class OutreachSettingsIn(BaseModel):
     signature: str | None = Field(None, max_length=600)
     hunter_key: str | None = Field(None, max_length=120)  # "" removes it
     tavily_key: str | None = Field(None, max_length=120)  # "" removes it
-    reoon_key: str | None = Field(None, max_length=120)  # "" removes it
+    zerobounce_key: str | None = Field(None, max_length=120)  # "" removes it
 
 
 class FindIn(BaseModel):

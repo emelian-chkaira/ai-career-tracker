@@ -15,11 +15,11 @@ const SERVICES = [
     link: "https://app.tavily.com",
   },
   {
-    key: "reoon_key",
+    key: "zerobounce_key",
     saved: "checker",
-    name: "Reoon",
-    use: "Checks that a mailbox exists before you write to it. Free daily checks, no card.",
-    link: "https://emailverifier.reoon.com",
+    name: "ZeroBounce",
+    use: "Checks that a mailbox exists before you write to it. 100 free checks a month, then paid.",
+    link: "https://www.zerobounce.net/members/API",
   },
   {
     key: "hunter_key",

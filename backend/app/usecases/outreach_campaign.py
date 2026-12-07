@@ -23,7 +23,7 @@ from app.services.outreach import finder, listing, runs, sending, store, tasks
 from app.usecases.outreach import address_out
 
 SERVICES = {"hunter": ("Hunter.io", finder.hunter_left), "tavily": ("Tavily", finder.tavily_left)}
-SERVICES["reoon"] = ("Reoon", finder.reoon_left)
+SERVICES["zerobounce"] = ("ZeroBounce", finder.zerobounce_left)
 
 
 def _following(db: Session, user: User) -> list[int]:
@@ -86,16 +86,11 @@ def search(body: SearchRunIn, db: Session, user: User) -> dict:
     if tasks.running(user.id):
         raise AppError(409, tasks.BUSY)
     ids = [r["id"] for r in rows]
-    # the country each company was found for decides which of its inboxes and openings fit
-    elsewhere = [r["id"] for r in rows if body.countries and r["country"] not in body.countries]
-    where = repo.job_countries(db, elsewhere, body.countries) if elsewhere else {}
-    fallback = body.countries[0] if len(body.countries) == 1 else ""
     with store.edit(user.id) as d:
         b = listing.batch(d)
         b["ids"] += ids
-        for r in rows:
-            home = r["country"] if not body.countries or r["country"] in body.countries else None
-            b["country"][str(r["id"])] = home or where.get(r["id"]) or fallback
+        for r in rows:  # the country decides which of a company's inboxes and openings fit
+            b["country"][str(r["id"])] = r["country"]
         if not body.tech_only:
             b["any_field"] += ids
         d["batch"] = b
@@ -145,7 +140,7 @@ def web_run(body: WebRunIn, db: Session, user: User) -> dict:
 
 def check_run(db: Session, user: User) -> dict:
     nothing = "Every picked address is already checked."
-    key, todo = _queued("reoon", lambda _, listed: listing.check_queue(listed), db, user, nothing)
+    key, todo = _queued("zerobounce", lambda _, listed: listing.check_queue(listed), db, user, nothing)
     return tasks.start(user.id, "check", len(todo), runs.check, user.id, todo, key)
 
 

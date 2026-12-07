@@ -99,7 +99,7 @@ export type SettingsIn = {
   signature?: string;
   hunter_key?: string;
   tavily_key?: string;
-  reoon_key?: string;
+  zerobounce_key?: string;
 };
 export type Filters = {
   countries: string[];

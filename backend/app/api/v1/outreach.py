@@ -167,7 +167,7 @@ def advert_run(body: AdvertRunIn, user: User = Depends(current_user)):
 
 @router.get("/campaign/check", responses=doc(ServiceAccount))
 def check_account(user: User = Depends(current_user)):
-    return camp.account("reoon", user)
+    return camp.account("zerobounce", user)
 
 
 @router.post("/campaign/check", summary="Check that the picked addresses exist", responses=doc(OutreachTask))

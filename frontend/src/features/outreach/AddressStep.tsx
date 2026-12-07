@@ -84,7 +84,7 @@ export function AddressStep({
             <Lookup
               service="check"
               title="Check the mailboxes"
-              by="Reoon"
+              by="ZeroBounce"
               waiting={list.check_waiting}
               action="Check"
               running={running}

@@ -2,6 +2,7 @@
 
 import datetime as dt
 
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -149,7 +150,7 @@ def outbox(monkeypatch):
     monkeypatch.setattr(finder, "verify", lambda key, email: ("safe", None))
     monkeypatch.setattr(finder, "from_web", lambda key, name, domain, country="": ([], None))
     monkeypatch.setattr(finder, "from_hunter", lambda key, domain: ([], None))
-    names = {"hunter": "Hunter.io", "tavily": "Tavily", "reoon": "Reoon"}
+    names = {"hunter": "Hunter.io", "tavily": "Tavily", "zerobounce": "ZeroBounce"}
     monkeypatch.setattr("app.usecases.outreach_campaign.SERVICES", {s: (n, lambda k: 5) for s, n in names.items()})
     return sent
 
@@ -198,6 +199,20 @@ def test_campaign_from_preferences_to_sent_once(client, db, make_user, outbox):
     options = get("/campaign/options")
     assert options["preferred"]["countries"] == ["NL"] and options["preferred"]["tech_only"]
     filters = options["preferred"]
+    assert post("/campaign/match", filters)["total"] == 2
+    # a company based elsewhere stays out, even with an opening in the chosen country
+    abroad = db.scalar(select(Company).where(Company.name == "Berlin Co"))
+    db.add(
+        Job(
+            company_id=abroad.id,
+            title="Intern",
+            url="https://berlin.de/nl",
+            country="NL",
+            countries=["NL"],
+            status="open",
+        )
+    )
+    db.commit()
     assert post("/campaign/match", filters)["total"] == 2
     post("/campaign/search", {**filters, "limit": 10})
     assert wait(uid)["done"] == 2
@@ -264,7 +279,7 @@ def test_keys_are_sealed_services_run_and_the_list_clears(client, db, make_user,
         return r.json()
 
     assert "Tavily" in post("/campaign/web", {}, 400)["detail"]
-    keys = {"tavily_key": "k-tavily", "reoon_key": "k-reoon", "hunter_key": "k-hunter", "daily_cap": 5}
+    keys = {"tavily_key": "k-tavily", "zerobounce_key": "k-zerobounce", "hunter_key": "k-hunter", "daily_cap": 5}
     assert client.put("/api/v1/outreach/settings", json=keys, headers=headers).status_code == 200
     saved = db.get(UserOutreach, uid).data["settings"]
     assert "k-tavily" not in str(saved) and saved["tavily_key_enc"]
@@ -326,3 +341,24 @@ def test_a_mail_link_is_not_a_page_to_visit():
     site = finder._Site()
     assert not site.allowed("mailto:Contact@alpha.nl") and not site.allowed("alpha.nl/jobs")
     site.c.close()
+
+
+def test_zerobounce_answers(monkeypatch):
+    """Shared inboxes stay usable although ZeroBounce files them under "do_not_mail"; the key never goes in the URL."""
+    asked = []
+
+    def answer(body):
+        def post(url, data, timeout):
+            asked.append(url)
+            return httpx.Response(200, json=body)
+
+        monkeypatch.setattr(finder.httpx, "post", post)
+        return finder.verify("k-secret", "jobs@alpha.nl")
+
+    assert answer({"status": "do_not_mail", "sub_status": "role_based"}) == ("role_account", None)
+    assert answer({"status": "do_not_mail", "sub_status": "toxic"}) == ("do_not_mail", None)
+    assert answer({"status": "invalid", "sub_status": "mailbox_not_found"}) == ("invalid", None)
+    assert answer({"status": "catch-all", "sub_status": ""}) == ("catch_all", None)
+    verdict, error = answer({"error": "Invalid API key or your account ran out of credits"})
+    assert verdict is None and "ran out of credits" in error
+    assert not any("k-secret" in url for url in asked)

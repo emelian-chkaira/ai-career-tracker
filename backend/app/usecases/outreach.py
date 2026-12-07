@@ -70,7 +70,7 @@ def status(db: Session, user: User) -> dict:
         "signature": s["signature"],
         "hunter": bool(s.get("hunter_key_enc")),
         "web": bool(s.get("tavily_key_enc")),
-        "checker": bool(s.get("reoon_key_enc")),
+        "checker": bool(s.get("zerobounce_key_enc")),
         "follow_ups_due": sum(1 for m in d["messages"] if sending.view(m)["follow_up_due"]),
     }
 
@@ -82,7 +82,7 @@ def put_settings(body: OutreachSettingsIn, user: User) -> dict:
             s["daily_cap"] = body.daily_cap
         if body.signature is not None:
             s["signature"] = body.signature.strip()
-        for service in ("hunter", "tavily", "reoon"):
+        for service in ("hunter", "tavily", "zerobounce"):
             value = getattr(body, f"{service}_key")
             if value is not None:
                 s[f"{service}_key_enc"] = seal(value.strip()) if value.strip() else None
