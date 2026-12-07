@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     crawl_countries: str = "NL"  # comma list of ISO codes to store jobs for (NL, BE, DE, AE ...), or region keys (benelux, dach, europe, gcc, emea). Empty = everywhere
     keep_remote: bool = True
     # EXPERIMENTAL job boards through JobSpy (crawler/boards.py). Off unless sites are listed. Against those sites' terms: personal use only.
+    outreach_adverts: bool = (
+        False  # Outreach may read Indeed adverts (JobSpy) for printed addresses; off like board_sites
+    )
     board_sites: str = ""  # comma list of: linkedin, indeed, glassdoor, bayt
     board_every_hours: int = (
         12  # automatic board search interval (inside the crawl schedule); 0 = only when started by hand

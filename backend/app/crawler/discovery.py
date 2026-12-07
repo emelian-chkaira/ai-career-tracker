@@ -1000,6 +1000,37 @@ def render_scan(url, click=()):
         return [], ""
 
 
+def render_html(url: str, user_agent: str, allow) -> tuple[str, str] | None:
+    """One page after its JavaScript ran -> (final address, html). allow(url) decides which requests the page may make.
+    None when there is no browser or the page did not load."""
+    try:
+        import playwright  # noqa: F401
+
+        with _gate:
+            return _browsers.submit(_render_html, url, user_agent, allow).result(timeout=90)
+    except Exception:
+        return None
+
+
+def _render_html(url, user_agent, allow):
+    ctx = None
+    try:
+        ctx = _browser().new_context(user_agent=user_agent)
+        ctx.route("**/*", lambda route: _block(route) if allow(route.request.url) else route.abort())
+        pg = ctx.new_page()
+        response = pg.goto(url, wait_until="domcontentloaded", timeout=15000)
+        if response is None or response.status >= 400:
+            return None
+        try:
+            pg.wait_for_load_state("networkidle", timeout=5000)
+        except Exception:
+            pass  # pages with endless analytics never go quiet
+        return pg.url, pg.content()[:1_500_000]
+    finally:
+        if ctx:
+            ctx.close()
+
+
 def _render_scan(url, click=()):
     """Headless Chromium: render JS pages, intercept XHR/JSON job lists, then fall back to rendered DOM (JSON-LD, links). -> (jobs, final_html)"""
     captured = []

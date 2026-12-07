@@ -1,6 +1,7 @@
 """Gmail through Google OAuth 2.0 (gmail.modify scope). The user signs in on Google's own page; we only keep a revocable refresh token (encrypted).
-Messages are read with the Gmail API (messages.list / messages.get). The only thing ever changed is the label of a message the user
-chose to archive (INBOX removed, "Job search" added): nothing is deleted, sent or marked as read."""
+Messages are read with the Gmail API (messages.list / messages.get). The only change made to the mailbox is the label of a message the
+user chose to archive (INBOX removed, "Job search" added); nothing is deleted or marked as read. E-mail is sent only by Outreach
+(services/outreach/mailer.py), when the user presses send."""
 
 import base64
 import datetime as dt

@@ -21,6 +21,7 @@ from app.models import (
 from app.repositories import users as repo
 from app.schemas.account import DeleteIn
 from app.services import fit_service as fs
+from app.usecases import outreach
 
 
 def iso(v):
@@ -102,6 +103,7 @@ def export(db: Session, user: User) -> dict:
         ],
         "mail_accounts": [row(r, ("label", "username", "days_back", "last_sync_at")) for r in q(MailAccount)],
         "notifications": [row(r, ("kind", "title", "body", "created_at")) for r in q(Notification)],
+        "outreach": outreach.export(user),
     }
     return data
 

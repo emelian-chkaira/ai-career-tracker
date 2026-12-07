@@ -20,6 +20,7 @@ const page = <M, K extends keyof M>(load: () => Promise<M>, name: K) =>
 const AuthPage = page(() => import("@/features/auth/AuthPage"), "AuthPage");
 const JobPage = page(() => import("@/features/jobs/JobPage"), "JobPage");
 const CompaniesPage = page(() => import("@/features/companies/CompaniesPage"), "CompaniesPage");
+const OutreachPage = page(() => import("@/features/outreach/OutreachPage"), "OutreachPage");
 const WatchlistPage = page(() => import("@/features/companies/WatchlistPage"), "WatchlistPage");
 const PipelinePage = page(() => import("@/features/pipeline/PipelinePage"), "PipelinePage");
 const CvPage = page(() => import("@/features/cv/CvPage"), "CvPage");
@@ -46,6 +47,7 @@ const NAV: { group: string; items: { to: string; text: string; icon: string; aut
         { to: "/pipeline", text: "Pipeline", icon: "pipeline", auth: true },
         { to: "/inbox", text: "Inbox", icon: "inbox", auth: true },
         { to: "/watchlist", text: "Watchlist", icon: "bell", auth: true },
+        { to: "/outreach", text: "Outreach", icon: "send", auth: true },
         { to: "/cv", text: "CV Studio", icon: "cv" },
       ],
     },
@@ -68,6 +70,7 @@ const TITLES: Record<string, string> = {
   "/profile": "Settings",
   "/sponsors": "Visa sponsors",
   "/watchlist": "Watchlist",
+  "/outreach": "Outreach",
 };
 
 function SideNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
@@ -306,6 +309,7 @@ export default function App() {
             <Route path="alerts" element={<Navigate to="/pipeline" replace />} />
             <Route path="inbox" element={<InboxPage />} />
             <Route path="watchlist" element={<WatchlistPage />} />
+            <Route path="outreach" element={<OutreachPage />} />
             <Route path="my" element={<Navigate to="/pipeline" replace />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="crawler" element={<CrawlerPage />} />

@@ -17,6 +17,7 @@ from . import (
     jobs,
     mail,
     me,
+    outreach,
     rr,
     tasks,
     track,
@@ -43,6 +44,7 @@ for m in (
     docs,
     cv_chat,
     about,
+    outreach,
 ):
     api.include_router(m.router)
 api.include_router(mail.ai)

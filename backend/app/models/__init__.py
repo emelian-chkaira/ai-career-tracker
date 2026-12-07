@@ -17,6 +17,7 @@ from .engagement import (
     UserJob,
 )
 from .mail import MailAccount, MailEvent, UserAiSettings, UserRr
+from .outreach import UserOutreach
 from .user import AuthToken, RefreshToken, User
 
 __all__ = [
@@ -46,4 +47,5 @@ __all__ = [
     "MailAccount",
     "MailEvent",
     "UserRr",
+    "UserOutreach",
 ]

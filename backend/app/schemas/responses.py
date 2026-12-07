@@ -462,6 +462,7 @@ class AccountExport(Out):
     mail_events: list[dict]
     mail_accounts: list[dict]
     notifications: list[dict]
+    outreach: dict
 
 
 # ------------------------------------------------------------------ CV tools (a CV is the user's own free-form document: `dict`)

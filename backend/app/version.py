@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 _FILE = Path(__file__).resolve().parents[2] / "CHANGELOG.md"  # repo root (the Docker image copies it next to backend/)
 

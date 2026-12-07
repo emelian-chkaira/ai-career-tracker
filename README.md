@@ -1,6 +1,6 @@
 <h1 align="center"><img src="docs/media/title.svg" width="100%" alt="AI Career Tracker: jobs and internships, with IND recognised sponsor badges for the Netherlands, straight from the source, from employers' own career pages and optional LinkedIn, Indeed, Glassdoor and Bayt searches"></h1>
 
-<p align="center">An open-source job-search platform: a FastAPI and PostgreSQL backend, a React web app, a Flutter mobile app and a crawler that reads employers' own career pages. Jobs are matched to your CV, your CV is tailored per job, and your inbox moves your applications.</p>
+<p align="center">An open-source job-search platform: a FastAPI and PostgreSQL backend, a React web app, a Flutter mobile app and a crawler that reads employers' own career pages. Jobs are matched to your CV, your CV is tailored per job, your inbox moves your applications, and you can write to companies from your own Gmail.</p>
 
 <p align="center">
   <a href="https://ai-career-tracker-gmwn.onrender.com"><img src="https://img.shields.io/badge/▶_Live_demo-0d6b63?style=for-the-badge&logo=render&logoColor=white" alt="Live demo"></a>
@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml/badge.svg?branch=main" alt="Backend CI"></a>
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml/badge.svg?branch=main" alt="Frontend CI"></a>
-  <img src="https://img.shields.io/badge/tests-335_backend_+_42_frontend-15803d" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-351_backend_+_43_frontend-15803d" alt="Tests">
   <img src="https://img.shields.io/badge/licence-MIT-6e7681" alt="MIT">
   <img src="https://img.shields.io/badge/deployed_on-Render-46E3B7?logo=render&logoColor=white" alt="Deployed on Render">
   <img src="https://img.shields.io/badge/database-Neon_Postgres-00E599?logo=postgresql&logoColor=white" alt="Neon Postgres">
@@ -28,7 +28,41 @@
 
 <p align="center"><img src="docs/media/demo.gif" width="860" alt="45-second tour of AI Career Tracker"><br><sub>▶ 45-second tour · <a href="docs/media/demo.mp4">full quality (MP4)</a> · the live demo opens with one click, no sign-up, on free hosting (the first visit can take a minute)</sub></p>
 
-<p align="center"><a href="#%EF%B8%8F-the-diagrams">Diagrams</a> · <a href="#-what-we-achieved">Highlights</a> · <a href="#-what-it-does">Features</a> · <a href="#%EF%B8%8F-architecture">Architecture</a> · <a href="#-technology">Technology</a> · <a href="#-deployment-and-cicd">Deployment</a> · <a href="#-run-it">Run it</a></p>
+<p align="center"><a href="#-new-in-14-outreach">New: Outreach</a> · <a href="#%EF%B8%8F-the-diagrams">Diagrams</a> · <a href="#-what-we-achieved">Highlights</a> · <a href="#-what-it-does">Features</a> · <a href="#%EF%B8%8F-architecture">Architecture</a> · <a href="#-technology">Technology</a> · <a href="#-deployment-and-cicd">Deployment</a> · <a href="#-run-it">Run it</a></p>
+
+## 🆕 New in 1.4: Outreach
+
+Many employers take interns without advertising the place. **Outreach** helps you ask them: it builds a list of companies, finds the address each one publishes for applicants, and sends one e-mail per company from your own Gmail. Nothing is sent until you press send.
+
+<table align="center">
+<tr>
+<td width="50%"><a href="docs/screenshots/web-outreach.png"><img src="docs/screenshots/web-outreach.png" alt="Outreach: choose companies with filters taken from your job preferences"></a><br><sub><b>Choose companies</b>: the filters start from your preferences</sub></td>
+<td width="50%"><a href="docs/screenshots/web-outreach-list.png"><img src="docs/screenshots/web-outreach-list.png" alt="Outreach: one hiring address per company, with where it was found"></a><br><sub><b>Check the addresses</b>: one per company, with where it was found (made-up companies)</sub></td>
+</tr>
+</table>
+
+**Three steps**
+
+1. **Choose companies.** Country, city, field, keyword, tech companies, open internships and visa sponsors, filled from your job preferences. Or take only your Watchlist or your Pipeline.
+2. **Check the addresses.** Each company gets one: a hiring inbox, else a named person, else the general inbox. Addresses are never guessed; every one shows where it was found.
+3. **Write and send.** One text with the greeting, company name and open role filled in per company, a preview, your CV attached, and the choice to send or to save Gmail drafts.
+
+For a single company you can also have your own AI model write a personal e-mail from your CV; the fact check flags anything your CV does not say.
+
+**Where the addresses come from**, in this order: the company's job adverts, people from it who already e-mailed you, its website (contact, careers and about pages, obeying `robots.txt`, with a headless browser for pages built with JavaScript), and, only if you add a key, a web search. Many companies publish no address at all and want their application form.
+
+**Integrations.** All optional, with your own keys, entered in **Settings → Integrations** and stored encrypted:
+
+| Service | What it adds | Cost |
+|---|---|---|
+| **Gmail** (needed to send) | Sends or drafts your e-mails and notices replies, with the connection the Inbox already uses | free |
+| [**Tavily**](https://tavily.com) | Searches the web for companies whose website shows no address | free monthly allowance |
+| [**Reoon**](https://emailverifier.reoon.com) | Checks that a mailbox exists before you write to it; dead ones are dropped | free daily checks |
+| [**Hunter.io**](https://hunter.io) | A second source of addresses | small free allowance |
+| [**JobSpy**](https://github.com/speedyapply/JobSpy) | Addresses printed in Indeed adverts. Off unless the server sets `CAREERS_OUTREACH_ADVERTS=true`: Indeed's terms do not allow automated searching | free |
+| **Your AI model** | Writes the single-company e-mails and follow-ups | your provider's |
+
+**Careful by design:** one e-mail per company, 15 a day unless you change it (at most 40), a pause between sends, no second e-mail to an address within 30 days without asking, nothing goes out with a `[bracket]` left to fill in, and a follow-up is suggested after a week without a reply. You are responsible for what you send and for the rules on unsolicited e-mail where you and the company are.
 
 ## 🗺️ The diagrams
 
@@ -98,6 +132,7 @@
 | **CV Studio** | Import PDF, Word, LaTeX or **Reactive Resume** JSON into sections you can edit one by one. Three LaTeX layouts compiled by **Tectonic** in a sandbox (no shell escape), rebuilt live; A4 or Letter. Connect your own Reactive Resume instance to import, push edits back and export its PDF. |
 | **AI tailoring per job** | Rewrites your summary and bullets for one posting and writes the cover letter. A **fact guard** rejects any new number, employer or skill your CV does not already contain. Your CV is encrypted at rest and only sent to the AI provider you chose, after you agree. |
 | **Inbox that moves your pipeline** | Interview invites, assessments, offers, rejections and recruiter messages are recognised in English, Dutch and German, linked to the right job, and can move your card automatically above a confidence you set (always undoable). Only extracted facts are stored, never the e-mail text, and the Gmail token is encrypted (see [Security and privacy](#security-and-privacy)). |
+| **Outreach** | Ask companies for an internship or a job: one published address and one e-mail per company, from your own Gmail (see [New in 1.4](#-new-in-14-outreach)). |
 
 ## 🏗️ Architecture
 
@@ -115,7 +150,7 @@ flowchart LR
     end
     DB[("PostgreSQL<br/>pgvector · full text · pg_trgm<br/>task queue")]
     LLM["Your AI model<br/>Ollama or an API key"]
-    G["Gmail API<br/>read + archive"]
+    G["Gmail API<br/>read · archive · send"]
     S["Employers' career pages<br/>job systems · job boards (opt-in)"]
 
     W -- "/api/v1" --> A
@@ -249,8 +284,8 @@ Schema changes are Alembic migrations in `backend/migrations/versions/`.
 |---|---|
 | **Passwords** | Argon2; the same work is done for an unknown e-mail, so timing does not reveal accounts |
 | **Sessions** | Short-lived access token; rotating refresh token in an httpOnly cookie, stored as a hash. Re-using an old one signs the whole device out |
-| **Secrets at rest** | AI keys, the Gmail token and your CV are encrypted |
-| **Mail** | Gmail access (read, and archive what you choose; never delete); extracted facts are stored, not the e-mail text |
+| **Secrets at rest** | AI keys, lookup-service keys, the Gmail token and your CV for AI scoring are encrypted |
+| **Mail** | Gmail access (read, archive what you choose, send the Outreach e-mails you press send on; never delete); from your inbox, extracted facts are stored, not the e-mail text |
 | **Outbound requests** | Addresses a user types are checked so the server cannot be pointed at private hosts (set this on public servers) |
 | **Abuse** | Rate limits per address, stricter ones on sign-in and CV tools; security headers on every response |
 | **Your data** | Export everything or delete the account from Settings |
@@ -294,10 +329,10 @@ Makefile        everyday commands (make help)
 | **Job boards** | JobSpy: LinkedIn · Indeed · Glassdoor · Bayt, with per-board health and back-off |
 | **CV** | pypdf · pdfminer.six · LaTeX templates compiled by Tectonic · Reactive Resume REST API and JSON |
 | **AI** | Provider-agnostic LLM client: Ollama · Claude · OpenAI · Groq · OpenRouter · DeepSeek · Qwen · Kimi · GLM · Grok · any OpenAI-compatible endpoint; JSON mode with fallbacks; fact guard |
-| **Mail & auth** | Gmail API (OAuth, read + archive) · Firebase Auth · Google Sign-In · SMTP alerts |
+| **Mail & auth** | Gmail API (OAuth, read, archive, send) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
-| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (335) · Vitest + Testing Library (42) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
+| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (351) · Vitest + Testing Library (43) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
 | **Ops** | Docker Compose · Caddy (HTTPS) · Render · Neon Postgres · Oracle Cloud free tier · GitHub Actions CI |
 
 ## 🌍 Deployment and CI/CD
@@ -396,6 +431,8 @@ cd backend && .venv/bin/pip install -r requirements-boards.txt
 echo "CAREERS_BOARD_SITES=linkedin,indeed,glassdoor,bayt" >> .env.local
 ```
 
+Outreach can also collect the addresses printed in Indeed adverts; that is a separate switch, `CAREERS_OUTREACH_ADVERTS=true`.
+
 Crawler → **Job boards** shows each board's health and exactly which keywords and countries the next search uses.
 
 Automatic runs search for internships in each country's own language (Praktikum, Werkstudent, stage, tirocinio, alternance…) alongside people's job titles. There are usually more searches than one run allows (`CAREERS_BOARD_MAX_SEARCHES`), so every run reaches all countries and the next one carries on where it stopped.
@@ -405,7 +442,7 @@ Automatic runs search for internships in each country's own language (Praktikum,
 <summary><b>Tests, media and deployment</b></summary>
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 335 tests on a real Postgres
+cd backend && .venv/bin/python -m pytest tests -q   # 351 tests on a real Postgres
 cd frontend && npx vitest run && npx playwright test # 42 unit tests, then 8 end-to-end (app must be running)
 make lint                                             # Ruff, ESLint, Prettier, as CI runs them (Node 20.19+)
 cd frontend && npm run media                         # re-make screenshots and the demo video

@@ -211,6 +211,11 @@ export function JobDetail({ id, onClose }: { id: number; onClose?: () => void })
             </Link>
             {user && <FollowButton companyId={j.company.id} name={j.company.name} />}
             {user && (
+              <Link className="btn ghost small" to={`/outreach?company=${j.company.id}`}>
+                Write to them
+              </Link>
+            )}
+            {user && (
               <button className="menu-item" onClick={() => setChat(true)}>
                 💬 Ask the assistant
               </button>

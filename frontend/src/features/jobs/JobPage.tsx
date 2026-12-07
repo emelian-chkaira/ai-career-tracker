@@ -137,6 +137,11 @@ export function JobPage() {
             </select>
           )}
           {user && <FollowButton companyId={j.company.id} name={j.company.name} />}
+          {user && (
+            <Link className="btn ghost small" to={`/outreach?company=${j.company.id}`}>
+              Write to them
+            </Link>
+          )}
           {!user && (
             <span className="small muted">
               <Link to="/login">Sign in</Link> to track this job

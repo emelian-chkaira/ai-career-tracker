@@ -1,0 +1,369 @@
+/* Outreach: three numbered steps, the address table, the e-mail preview and the lookup keys. */
+.or-grow {
+  flex: 1;
+  min-width: 0;
+}
+.or-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.or-step {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.or-step-head {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.or-step-head h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.or-step-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.or-num {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 13%, transparent);
+}
+.or-source {
+  align-self: flex-start;
+}
+.or-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.or-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.or-field > span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.or-field input[type="text"],
+.or-field input[type="number"],
+.or-field select,
+.or-field textarea {
+  width: 100%;
+}
+.or-field textarea {
+  font: inherit;
+  line-height: 1.55;
+}
+.or-fields .pills {
+  margin: 0;
+}
+.or-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  align-items: center;
+  font-size: 13.5px;
+}
+.or-chipbtn {
+  border: 0;
+  cursor: pointer;
+}
+.or-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.or-count {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.or-sample {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.or-go > .or-grow {
+  flex-basis: 260px;
+}
+.or-inline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.or-more summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  color: var(--brand);
+}
+.or-more > .row {
+  margin-top: 10px;
+}
+.or-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.or-service {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13.5px;
+}
+.or-service .btn {
+  margin-top: 4px;
+}
+.or-scroll {
+  max-height: 540px;
+  overflow: auto;
+}
+.or-table td {
+  vertical-align: top;
+}
+.or-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+.or-table tr.on td {
+  background: color-mix(in srgb, var(--brand) 5%, transparent);
+}
+.or-table select {
+  max-width: 340px;
+}
+.or-acts {
+  white-space: nowrap;
+  text-align: right;
+}
+.or-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--brand);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.or-warn-text {
+  color: var(--warn);
+}
+.or-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.or-note.warn {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.or-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.or-mail {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  min-height: 220px;
+  font-size: 13.5px;
+}
+.or-mail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.or-mail-body,
+.or-body {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.or-body {
+  font: inherit;
+  font-size: 13px;
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--line) 35%, transparent);
+}
+.or-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.or-progress.live {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+}
+.or-progress progress {
+  width: 100%;
+  accent-color: var(--brand);
+}
+/* one company */
+.or-split {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .or-split {
+    grid-template-columns: 1fr;
+  }
+}
+.or-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 640px;
+  padding: 12px;
+}
+.or-list ul,
+.or-emails {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.or-list ul {
+  overflow: auto;
+}
+.or-list li button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.or-list li button:hover {
+  background: color-mix(in srgb, var(--line) 50%, transparent);
+}
+.or-list li button.on,
+.or-emails li.on {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.or-cname {
+  font-weight: 600;
+}
+.or-main {
+  min-width: 0;
+}
+.or-main h2,
+.or-main h3 {
+  margin: 0 0 4px;
+}
+.or-cohead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.or-desc {
+  margin: 8px 0 0;
+  max-height: 4.5em;
+  overflow: hidden;
+}
+.or-found {
+  margin-top: 12px;
+  gap: 10px;
+}
+.or-emails {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.or-emails li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.or-emails li:first-child {
+  border-top: 0;
+}
+.or-add input[type="email"] {
+  flex: 1 1 240px;
+}
+.or-add input[type="text"] {
+  flex: 0 1 180px;
+}
+.or-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.or-compose label:not(.or-inline) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.or-compose textarea {
+  font: inherit;
+  line-height: 1.5;
+}
+.or-actions {
+  align-items: center;
+}
+/* settings: one key per row */
+.or-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.or-key:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.or-key-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.or-page .ktabs,
+.or-page .ktabs-body {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}

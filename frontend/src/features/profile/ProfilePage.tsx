@@ -11,7 +11,8 @@ import { DataPanel } from "./DataPanel";
 import { Section } from "./Section";
 import { AiPanel } from "@/features/ai/AiPanel";
 import { deleteStoredCv, useStoredCv } from "@/features/fit/api";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { OutreachSettings } from "@/features/outreach/OutreachSettings";
 import { RrPanel } from "@/features/cv/RrPanel";
 import { useTheme } from "@/shared/lib/theme";
 import { changePassword } from "./api";
@@ -23,6 +24,7 @@ export function ProfilePage() {
   const [pmsg, setPmsg] = useState("");
   const { theme, setTheme } = useTheme();
   const cvq = useStoredCv();
+  const [params] = useSearchParams();
   const qc = useQueryClient();
   return (
     <div className="stack settings">
@@ -39,6 +41,8 @@ export function ProfilePage() {
       />
       <Tabs
         vertical
+        key={params.get("tab") ?? "prefs"}
+        defaultValue={params.get("tab") ?? "prefs"}
         tabs={[
           { value: "prefs", label: "Preferences", content: <PrefsForm /> },
           {
@@ -85,13 +89,14 @@ export function ProfilePage() {
               <div className="set-col">
                 <Section
                   title="Gmail"
-                  hint="Read job e-mails (applications, interviews, offers) and move your pipeline automatically. Read-only access."
+                  hint="Read job e-mails (applications, interviews, offers) and move your pipeline automatically. It also sends the Outreach e-mails you press send on."
                   action={
                     <Link className="btn ghost small" to="/inbox">
                       Open Inbox settings
                     </Link>
                   }
                 />
+                <OutreachSettings />
                 <div className="card set-card">
                   <RrPanel connectOnly />
                 </div>

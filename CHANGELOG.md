@@ -5,6 +5,26 @@ The current version is also shown in the app (sidebar, "What's new") and by `GET
 
 To release: add an entry here, then set the same number in `backend/app/version.py` and `frontend/package.json` (a test checks all three agree).
 
+## [1.4.0] - 2026-12-07
+
+### Added
+- **Outreach**, a new page to ask companies for an internship or a job: filter companies from your job preferences, your Watchlist or your Pipeline, find the address each one publishes, and send one e-mail per company from your own Gmail or save drafts.
+- Addresses are read from job adverts, your inbox and company websites (with a headless browser for pages built with JavaScript). Nothing is guessed.
+- Optional lookup services with your own keys, entered in Settings → Integrations: Tavily (web search), Reoon (does the mailbox exist) and Hunter.io. Indeed adverts through JobSpy, if the server allows it.
+- A daily sending limit, one e-mail per company, follow-ups after a week, reply tracking, and AI-written e-mails for a single company with a fact check.
+- "Write to them" on a job opens that company in Outreach.
+- Job e-mails can be archived in Gmail, by hand or after a sync.
+- Pipeline cards expand and collapse.
+
+### Changed
+- Gmail is now also used to send the Outreach e-mails you press send on.
+- Internships are searched in each country's own language, taking turns between countries.
+- Developer and internship titles are recognised in German, Dutch, French, Italian and Spanish.
+
+### Fixed
+- Rejection e-mails reach the Pipeline even for unknown employers or e-mails that name no role.
+- Jobs an employer still lists are no longer removed.
+
 ## [1.3.0] - 2026-11-29
 
 ### Added
