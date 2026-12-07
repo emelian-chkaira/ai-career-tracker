@@ -46,6 +46,9 @@ class SendIn(BaseModel):
     force: bool = False  # send even though this address got an e-mail in the last 30 days
 
 
+MAX_LIST = 2000  # companies one campaign list holds, so also the most one search takes
+
+
 class OutreachFilters(BaseModel):
     countries: list[str] = Field(default_factory=list, max_length=80)  # ISO codes; empty = anywhere
     city: str = Field("", max_length=200)  # one or several, separated by commas
@@ -60,7 +63,7 @@ class OutreachFilters(BaseModel):
 
 
 class SearchRunIn(OutreachFilters):
-    limit: int = Field(30, ge=1, le=100)
+    limit: int = Field(30, ge=1, le=MAX_LIST)
 
 
 class HunterRunIn(BaseModel):
@@ -90,5 +93,5 @@ class TemplateIn(BaseModel):
 
 class CampaignRunIn(BaseModel):
     mode: Literal["send", "draft"]
-    company_ids: list[int] = Field(min_length=1, max_length=500)  # exactly the rows shown as ticked
+    company_ids: list[int] = Field(min_length=1, max_length=MAX_LIST)  # exactly the rows shown as ticked
     attach_cv: bool = True

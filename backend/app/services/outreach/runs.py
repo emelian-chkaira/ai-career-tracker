@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from app.core.db import SessionLocal
 from app.crawler import boards, sectors
 from app.models import Company, User
-from app.schemas.outreach import SendIn
+from app.schemas.outreach import MAX_LIST, SendIn
 from app.services import ingest_service as ing
 
 from . import finder, sending, store
@@ -17,7 +17,6 @@ from .listing import batch, dead_addresses, pick, short_name
 log = logging.getLogger("outreach")
 FRESH = dt.timedelta(days=14)  # an address search younger than this is not repeated
 SEND_SPACING = (30, 75)  # seconds between two sent e-mails, so it does not look like a blast
-MAX_LIST = 500
 BOARD = "indeed"  # of the job boards JobSpy reads, the one that rarely blocks
 KEPT = ("hunter", "web search", "added by you")  # addresses a new website search must not drop
 

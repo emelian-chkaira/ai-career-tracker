@@ -192,6 +192,8 @@ class _Site:
 
     def allowed(self, url: str) -> bool:
         u = urlparse(url)
+        if u.scheme not in ("http", "https") or not u.netloc:  # mailto:, tel: and the like are not pages
+            return False
         root = f"{u.scheme}://{u.netloc}"
         if root not in self.robots:
             rp = urllib.robotparser.RobotFileParser()
@@ -248,7 +250,8 @@ def _hinted_links(page: str, base: str) -> list[str]:
     hinted = [
         urljoin(base, h) for h, txt in links if LINK_HINT.search(h) or LINK_HINT.search(re.sub(r"<[^>]+>", "", txt))
     ]
-    return sorted(dict.fromkeys(hinted), key=lambda u: not re.search(r"contact|kontakt|contatt", u, re.I))
+    pages = [u for u in dict.fromkeys(hinted) if urlparse(u).scheme in ("http", "https")]
+    return sorted(pages, key=lambda u: not re.search(r"contact|kontakt|contatt", u, re.I))
 
 
 def _start_url(company: Company, domain: str) -> str | None:

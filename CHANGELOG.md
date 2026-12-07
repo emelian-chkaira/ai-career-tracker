@@ -15,6 +15,7 @@ To release: add an entry here, then set the same number in `backend/app/version.
 - "Write to them" on a job opens that company in Outreach.
 - Job e-mails can be archived in Gmail, by hand or after a sync.
 - Pipeline cards expand and collapse.
+- Outreach can search all matching companies in one run (up to 2,000 on the list), and finish a search that was stopped.
 - "Archive everything handled" in the Inbox archives, in Gmail, every job e-mail you have already dealt with.
 
 ### Changed
@@ -25,6 +26,7 @@ To release: add an entry here, then set the same number in `backend/app/version.
 ### Fixed
 - Rejection e-mails reach the Pipeline even for unknown employers or e-mails that name no role.
 - Jobs an employer still lists are no longer removed.
+- An `e-mail us` link on a website no longer makes the Outreach lookup of that company fail.
 - An employer with no website is tried once, so the crawler can find its website and career page.
 
 ## [1.3.0] - 2026-11-29

@@ -207,6 +207,14 @@ def test_campaign_from_preferences_to_sent_once(client, db, make_user, outbox):
     assert rows["Silent Labs"]["status"] == "no address" and listed["web_waiting"] == 1
     assert listed["filters"]["countries"] == ["NL"] and listed["problems"]
 
+    # a search cut off before it reached a company can still be finished, even with nothing new left to match
+    with store.edit(uid) as d:
+        del d["contacts"][str(b.id)]
+    left = post("/campaign/match", filters)
+    assert (left["total"], left["unsearched"]) == (0, 1)
+    post("/campaign/search", {**filters, "limit": 2000})
+    assert wait(uid)["done"] == 1 and post("/campaign/match", filters)["unsearched"] == 0
+
     # nothing leaves while the text still has a [bracket], no Gmail or no CV
     run = {"mode": "send", "company_ids": [a.id, b.id]}
     assert "not ready" in post("/campaign/run", run, 400)["detail"]
@@ -310,3 +318,11 @@ def test_follow_up_is_due_after_a_week():
     old = (dt.datetime.now(dt.UTC) - dt.timedelta(days=8)).isoformat()
     m = {"id": "1", "company_id": 1, "company": "A", "to": "a@b.nl", "subject": "s", "body": "b", "status": "sent"}
     assert sending.view(m | {"created_at": old, "sent_at": old})["follow_up_due"]
+
+
+def test_a_mail_link_is_not_a_page_to_visit():
+    page = '<a href="mailto:Contact@alpha.nl">Contact</a> <a href="tel:+31">Contact</a> <a href="/contact">Contact</a>'
+    assert finder._hinted_links(page, "https://alpha.nl/") == ["https://alpha.nl/contact"]
+    site = finder._Site()
+    assert not site.allowed("mailto:Contact@alpha.nl") and not site.allowed("alpha.nl/jobs")
+    site.c.close()

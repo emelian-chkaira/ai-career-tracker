@@ -16,6 +16,7 @@ const VERDICT: Record<string, string> = {
   catch_all: "server accepts any name",
   unknown: "could not be confirmed",
 };
+const PAGE = 200;
 const VIEWS = {
   found: ["With address", (r: Row) => r.emails.length > 0],
   ready: ["To send", (r: Row) => r.included],
@@ -35,6 +36,7 @@ export function AddressStep({
   onChange(): void;
 }) {
   const [view, setView] = useState<keyof typeof VIEWS>("found");
+  const [most, setMost] = useState(PAGE); // a long list is drawn a page at a time
   const row = useMutation({
     mutationFn: ({ id, ...body }: { id: number; to?: string; included?: boolean }) => updateRow(id, body),
     onSuccess: onChange,
@@ -131,7 +133,7 @@ export function AddressStep({
                 </tr>
               </thead>
               <tbody>
-                {shown.map((r) => (
+                {shown.slice(0, most).map((r) => (
                   <AddressRow
                     key={r.company_id}
                     r={r}
@@ -148,6 +150,11 @@ export function AddressStep({
                 )}
               </tbody>
             </table>
+            {shown.length > most && (
+              <button className="btn ghost small" onClick={() => setMost(most + PAGE)}>
+                Show more ({shown.length - most} left)
+              </button>
+            )}
           </div>
         </>
       )}

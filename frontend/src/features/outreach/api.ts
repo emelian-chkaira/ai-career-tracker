@@ -122,6 +122,7 @@ export type Options = {
 export type Match = {
   total: number;
   known_tech: number;
+  unsearched: number;
   sample: { id: number; name: string; city: string | null; interns: number }[];
 };
 export type Row = {

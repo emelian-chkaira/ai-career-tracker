@@ -11,6 +11,8 @@ import { Switch } from "@/shared/ui/kit";
 import { countMatches, getAdvertOptions, searchAdverts, startSearch, type Filters, type Options } from "./api";
 import { errorText, Step } from "./common";
 
+const ALL = 2000; // the most the list holds
+
 function useDebounced<T>(value: T, ms = 350): T {
   const [v, setV] = useState(value);
   const key = JSON.stringify(value);
@@ -43,6 +45,12 @@ export function FindStep({
     onError: (e) => toast.error(errorText(e)),
   });
   const total = match.data?.total ?? 0;
+  const unsearched = match.data?.unsearched ?? 0;
+  const start = () => {
+    const n = Math.min(total, limit) + unsearched;
+    const warning = `Search ${n} companies? It takes about ${Math.ceil(n / 10)} minutes or more and you can stop it. With a Tavily key, each company whose website shows no address uses one web search.`;
+    if (n <= 100 || confirm(warning)) search.mutate();
+  };
   // key by key: saved filters come back from the database with their keys in another order
   const fromPreferences = (Object.keys(options.preferred) as (keyof Filters)[]).every(
     (k) => JSON.stringify(f[k]) === JSON.stringify(options.preferred[k]),
@@ -169,9 +177,10 @@ export function FindStep({
               Next {n}
             </option>
           ))}
+          <option value={ALL}>All {total.toLocaleString()}</option>
         </select>
-        <button className="btn" disabled={running || search.isPending || !total} onClick={() => search.mutate()}>
-          Find addresses
+        <button className="btn" disabled={running || search.isPending || (!total && !unsearched)} onClick={start}>
+          {!total && unsearched ? `Finish ${unsearched}` : "Find addresses"}
         </button>
       </div>
       <Adverts countries={f.countries} city={f.city.split(",")[0].trim()} running={running} onStarted={onStarted} />

@@ -58,23 +58,29 @@ def _match(db: Session, user: User, d: dict, f: OutreachFilters, limit: int) -> 
 
 
 def match(f: OutreachFilters, db: Session, user: User) -> dict:
-    total, known, rows = _match(db, user, store.load(user.id), f, 8)
+    d = store.load(user.id)
+    total, known, rows = _match(db, user, d, f, 8)
     return {
         "total": total,
+        "unsearched": len(_unsearched(d)),
         "known_tech": known,
         "sample": [{k: r[k] for k in ("id", "name", "city", "interns")} for r in rows],
     }
+
+
+def _unsearched(d: dict) -> list[int]:
+    """Companies on the list that an interrupted search (stopped, or the server restarted) never reached."""
+    return [i for i in listing.batch(d)["ids"] if str(i) not in d["contacts"]]
 
 
 def search(body: SearchRunIn, db: Session, user: User) -> dict:
     """Adds the next `limit` companies matching the filters to the list and looks up their addresses."""
     d = store.load(user.id)
     room = runs.MAX_LIST - len(listing.batch(d)["ids"])
-    if room <= 0:
+    left_over = _unsearched(d)  # finished first
+    if room <= 0 and not left_over:
         raise AppError(400, f"The list is full ({runs.MAX_LIST}). Clear it first.")
-    _, _, rows = _match(db, user, d, body, min(body.limit, room))
-    # companies an interrupted search left behind (stopped, or the server restarted) are finished first
-    left_over = [i for i in listing.batch(d)["ids"] if str(i) not in d["contacts"]]
+    _, _, rows = _match(db, user, d, body, max(min(body.limit, room), 0))
     if not rows and not left_over:
         raise AppError(404, "No new company matches these filters.")
     if tasks.running(user.id):

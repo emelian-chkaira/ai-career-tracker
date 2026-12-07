@@ -155,6 +155,7 @@ class MatchSample(Out):
 class MatchCount(Out):
     total: int
     known_tech: int
+    unsearched: int
     sample: list[MatchSample]
 
 
