@@ -27,6 +27,7 @@ def view(m: dict) -> dict:
         m.get("status") == "sent"
         and not m.get("replied")
         and not m.get("followed_up")
+        and not any(a["kind"] == "bounce" for a in m.get("answers", []))
         and sent is not None
         and dt.datetime.now(dt.UTC) - sent >= FOLLOW_UP_AFTER
     )
@@ -48,6 +49,7 @@ def view(m: dict) -> dict:
         "replied": bool(m.get("replied")),
         "followed_up": bool(m.get("followed_up")),
         "follow_up_due": due,
+        "answers": m.get("answers", []),
     }
 
 

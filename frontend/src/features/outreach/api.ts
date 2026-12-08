@@ -33,6 +33,7 @@ export type Contacts = {
   notes: string[];
   links: { label: string; url: string }[];
 };
+export type Answer = { from: string; subject: string; at: string; kind: "reply" | "auto" | "bounce"; link: string };
 export type Msg = {
   id: string;
   company_id: number;
@@ -51,6 +52,7 @@ export type Msg = {
   replied: boolean;
   followed_up: boolean;
   follow_up_due: boolean;
+  answers: Answer[];
 };
 export type CompanyRow = {
   id: number;
@@ -179,7 +181,10 @@ export const writeDraft = (body: DraftIn) =>
 export const sendMail = (body: SendIn) => api.post<Msg>(`${B}/send`, body);
 export const getMessages = () => api.get<Msg[]>(`${B}/messages`);
 export const forgetMessage = (id: string) => api.del(`${B}/messages/${id}`);
-export const checkReplies = () => api.post<{ checked: number; replied: number; errors: number }>(`${B}/check-replies`);
+export const checkReplies = () =>
+  api.post<{ checked: number; replied: number; automatic: number; bounced: number; errors: number }>(
+    `${B}/check-replies`,
+  );
 
 export const getOptions = () => api.get<Options>(`${C}/options`);
 export const countMatches = (filters: Filters) => api.post<Match>(`${C}/match`, filters);

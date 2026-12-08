@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 
 class OutreachSettingsIn(BaseModel):
-    daily_cap: int | None = Field(None, ge=1, le=40)
+    daily_cap: int | None = Field(None, ge=1, le=100)
     signature: str | None = Field(None, max_length=600)
     hunter_key: str | None = Field(None, max_length=120)  # "" removes it
     tavily_key: str | None = Field(None, max_length=120)  # "" removes it

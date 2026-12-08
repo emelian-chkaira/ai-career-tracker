@@ -52,10 +52,21 @@ export function MsgTable({
                   {m.subject}
                 </button>
                 {m.follow_up_of && <span className="small muted"> (follow-up)</span>}
+                {m.answers.map((a) => (
+                  <div key={a.link + a.at} className="small muted">
+                    ↳ {a.kind === "auto" ? "Automatic: " : a.kind === "bounce" ? "Not delivered: " : ""}
+                    <a href={a.link} target="_blank" rel="noreferrer">
+                      {a.subject || "(no subject)"}
+                    </a>{" "}
+                    from {a.from.replace(/\s*<.*>/, "").replace(/"/g, "") || a.from}, {shortDay(a.at)}
+                  </div>
+                ))}
               </td>
               <td>
                 {m.replied ? (
                   <span className="chip ok">replied</span>
+                ) : m.answers.some((a) => a.kind === "bounce") ? (
+                  <span className="chip warn">not delivered</span>
                 ) : m.status === "draft" ? (
                   <span className="chip plain">draft in Gmail</span>
                 ) : m.follow_up_due ? (
@@ -110,7 +121,12 @@ export function SentTab({ onOpen }: { onOpen(id: number): void }) {
   const check = useMutation({
     mutationFn: checkReplies,
     onSuccess: (r) => {
-      toast.success(`Checked ${r.checked}: ${r.replied} with a reply${r.errors ? `, ${r.errors} failed` : ""}`);
+      const extra = [
+        r.automatic && `${r.automatic} automatic`,
+        r.bounced && `${r.bounced} not delivered`,
+        r.errors && `${r.errors} failed`,
+      ].filter(Boolean);
+      toast.success([`Checked ${r.checked}: ${r.replied} with a reply`, ...extra].join(", "));
       qc.invalidateQueries({ queryKey: ["outreach"] });
     },
     onError: (e) => toast.error(errorText(e)),

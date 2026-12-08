@@ -231,7 +231,7 @@ def forget(message_id: str, user: User) -> None:
 
 
 def check_replies(db: Session, user: User) -> dict:
-    """Looks at the Gmail thread of every e-mail sent in the last 60 days that has no answer yet."""
+    """For every e-mail of the last 60 days with no personal answer yet: its Gmail thread and the company's later e-mails."""
     address, token = sending.gmail_account(db, user)
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=60)
     todo = [
@@ -246,15 +246,23 @@ def check_replies(db: Session, user: User) -> dict:
     found, errors = {}, 0
     for m in todo:
         try:
-            found[m["id"]] = mailer.thread_state(token, m["thread_id"], address)["replies"] > 0
+            found[m["id"]] = mailer.answers(token, m["thread_id"], m["to"], store.parse(m["sent_at"]), address)
         except MailError:
             errors += 1
     with store.edit(user.id) as d:
         for m in d["messages"]:
             if m["id"] in found:
-                m["replied"] = found[m["id"]]
+                m["answers"] = found[m["id"]]
+                m["replied"] = any(a["kind"] == "reply" for a in m["answers"])
                 m["checked_at"] = store.now()
-    return {"checked": len(found), "replied": sum(found.values()), "errors": errors}
+    kinds = [{a["kind"] for a in answers} for answers in found.values()]
+    return {
+        "checked": len(found),
+        "replied": sum("reply" in k for k in kinds),
+        "automatic": sum("auto" in k and "reply" not in k for k in kinds),
+        "bounced": sum("bounce" in k and "reply" not in k for k in kinds),
+        "errors": errors,
+    }
 
 
 def export(user: User) -> dict:

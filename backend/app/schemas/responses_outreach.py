@@ -74,6 +74,14 @@ class Contacts(Out):
     links: list[Link]
 
 
+class OutreachAnswer(Out):
+    sender: str = Field(alias="from")
+    subject: str
+    at: str
+    kind: str  # reply | auto | bounce
+    link: str
+
+
 class OutreachMessage(Out):
     id: str
     company_id: int
@@ -92,6 +100,7 @@ class OutreachMessage(Out):
     replied: bool
     followed_up: bool
     follow_up_due: bool
+    answers: list[OutreachAnswer]
 
 
 class CompanyJob(Out):
@@ -124,6 +133,8 @@ class DraftOut(Out):
 class RepliesChecked(Out):
     checked: int
     replied: int
+    automatic: int
+    bounced: int
     errors: int
 
 

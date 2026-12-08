@@ -126,6 +126,36 @@ def test_a_browser_reads_the_contact_page_when_javascript_builds_it(monkeypatch)
     assert not finder._public("file:///etc/passwd")
 
 
+def test_answers_include_separate_emails_and_tell_automatic_ones_apart(monkeypatch):
+    def mail(mid, sender, subject, thread="t1", **headers):
+        pairs = {"From": sender, "Subject": subject, **headers}
+        payload = {"headers": [{"name": k, "value": v} for k, v in pairs.items()]}
+        return {"id": mid, "threadId": thread, "internalDate": mid[1:] + "000", "payload": payload}
+
+    thread = [mail("m1", "Me <me@gmail.com>", "Internship"), mail("m2", "mailer-daemon@googlemail.com", "Failure")]
+    others = {
+        "m3": mail("m3", "Ann <ann@mail.alpha.nl>", "Your question", "t2"),
+        "m4": mail("m4", "Bo <bo@alpha.nl>", "Automatic reply: Internship", "t3"),
+        "m5": mail("m5", "no-reply@alpha.nl", "Your application", "t4"),
+    }
+    asked = {}
+
+    def get(path, token, **params):
+        if path.startswith("/threads/"):
+            return {"messages": thread}
+        if path == "/messages":
+            asked.update(params)
+            return {"messages": [{"id": i} for i in others]}
+        return others[path.rsplit("/", 1)[-1]]
+
+    monkeypatch.setattr(mailer.gm, "access_token", lambda t: "token")
+    monkeypatch.setattr(mailer.gm, "_get", get)
+    found = mailer.answers("r", "t1", "jobs@careers.alpha.nl", dt.datetime(2026, 1, 1, tzinfo=dt.UTC), "me@gmail.com")
+    assert [a["kind"] for a in found] == ["bounce", "reply", "auto", "auto"]
+    assert asked["q"].startswith("from:alpha.nl after:")
+    assert mailer.sender_filter("jan@gmail.com") == "jan@gmail.com"
+
+
 # ------------------------------------------------------------------ through the API, with every outside service faked
 @pytest.fixture()
 def outbox(monkeypatch):
@@ -144,7 +174,14 @@ def outbox(monkeypatch):
     monkeypatch.setattr(finder, "from_browser", lambda company, domain: ([], [], []))
     monkeypatch.setattr(mailer, "send", deliver)
     monkeypatch.setattr(mailer, "draft", deliver)
-    monkeypatch.setattr(mailer, "thread_state", lambda *a: {"messages": 2, "replies": 1})
+    answer = {
+        "from": "hr@alpha.nl",
+        "subject": "Hello",
+        "at": "2026-01-01T10:00:00+00:00",
+        "kind": "reply",
+        "link": "x",
+    }
+    monkeypatch.setattr(mailer, "answers", lambda *a: [answer])
     monkeypatch.setattr(sending, "unseal", lambda v: "token")
     monkeypatch.setattr(runs, "SEND_SPACING", (0, 0))
     monkeypatch.setattr(finder, "verify", lambda key, email: ("safe", None))

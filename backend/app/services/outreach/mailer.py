@@ -2,13 +2,34 @@
 for covers messages.send and drafts.create, so no new Google consent is needed."""
 
 import base64
+import datetime as dt
+import re
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, parseaddr
 
 import httpx
 
 from app.services import gmail_service as gm
 from app.services.mail_service import MailError
+
+from .finder import base_domain
+
+AUTO_SUBJECT = re.compile(
+    r"\s*(automatic reply|automatische antwort|automatisch antwoord|auto[- ]?reply|out of (the )?office|abwesenheit"
+    r"|risposta automatica|réponse automatique)",
+    re.I,
+)
+NO_REPLY = re.compile(r"(no[-_.]?reply|do[-_.]?not[-_.]?reply)", re.I)
+PUBLIC_MAIL = {
+    "gmail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "icloud.com",
+    "proton.me",
+    "ziggo.nl",
+}
 
 
 def _post(path: str, token: str, body: dict) -> dict:
@@ -84,13 +105,51 @@ def _header_id(tok: str, gmail_id: str | None) -> str | None:
         return None
 
 
-def thread_state(refresh_token: str, thread_id: str, own_address: str) -> dict:
-    """Did anyone answer? Counts the thread's messages that were not sent by the user. Draft-only threads count nothing."""
+def answer_kind(headers: dict) -> str:
+    """ "bounce" (not delivered), "auto" (out of office, no-reply systems) or "reply" (a person wrote)."""
+    sender = parseaddr(headers.get("from", ""))[1].lower()
+    if sender.startswith(("mailer-daemon@", "postmaster@")):
+        return "bounce"
+    if (
+        headers.get("auto-submitted", "no").lower() != "no"
+        or "x-autoreply" in headers
+        or AUTO_SUBJECT.match(headers.get("subject", ""))
+        or NO_REPLY.match(sender)
+    ):
+        return "auto"
+    return "reply"
+
+
+def sender_filter(address: str) -> str:
+    """Whose later e-mails count as an answer: anyone at the company, or only that person on a public mail service."""
+    domain = base_domain(address.rsplit("@", 1)[-1])
+    return address if not domain or domain in PUBLIC_MAIL else domain
+
+
+def answers(refresh_token: str, thread_id: str, to: str, since: dt.datetime, own_address: str) -> list[dict]:
+    """What came back after an e-mail: in its thread, and in new e-mails from the same company."""
     tok = gm.access_token(refresh_token)
-    t = gm._get(f"/threads/{thread_id}", tok, format="metadata", metadataHeaders=["From"])
-    replies = 0
-    for m in t.get("messages", []):
-        frm = next((h["value"] for h in m.get("payload", {}).get("headers", []) if h["name"].lower() == "from"), "")
-        if own_address.lower() not in frm.lower() and "DRAFT" not in m.get("labelIds", []):
-            replies += 1
-    return {"messages": len(t.get("messages", [])), "replies": replies}
+    wanted = ["From", "Subject", "Auto-Submitted", "X-Autoreply"]
+    thread = gm._get(f"/threads/{thread_id}", tok, format="metadata", metadataHeaders=wanted)
+    found = list(thread.get("messages", []))
+    seen = {m.get("id") for m in found}
+    query = f"from:{sender_filter(to)} after:{int(since.timestamp())} -category:promotions -category:social"
+    for hit in gm._get("/messages", tok, q=query, maxResults=10, includeSpamTrash="true").get("messages", []):
+        if hit["id"] not in seen:
+            found.append(gm._get(f"/messages/{hit['id']}", tok, format="metadata", metadataHeaders=wanted))
+    out = []
+    for m in found:
+        h = {x["name"].lower(): x["value"] for x in m.get("payload", {}).get("headers", [])}
+        if own_address.lower() in h.get("from", "").lower() or "DRAFT" in m.get("labelIds", []):
+            continue
+        at = dt.datetime.fromtimestamp(int(m.get("internalDate") or 0) / 1000, dt.UTC)
+        out.append(
+            {
+                "from": h.get("from", "")[:300],
+                "subject": h.get("subject", "")[:400],
+                "at": at.isoformat(),
+                "kind": answer_kind(h),
+                "link": gm.web_link(f"gmail-{m.get('threadId') or thread_id}"),
+            }
+        )
+    return sorted(out, key=lambda a: a["at"])

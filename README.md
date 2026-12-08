@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/backend.yml/badge.svg?branch=main" alt="Backend CI"></a>
   <a href="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml"><img src="https://github.com/emelian-chkaira/ai-career-tracker/actions/workflows/frontend.yml/badge.svg?branch=main" alt="Frontend CI"></a>
-  <img src="https://img.shields.io/badge/tests-354_backend_+_43_frontend-15803d" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-355_backend_+_43_frontend-15803d" alt="Tests">
   <img src="https://img.shields.io/badge/licence-MIT-6e7681" alt="MIT">
   <img src="https://img.shields.io/badge/deployed_on-Render-46E3B7?logo=render&logoColor=white" alt="Deployed on Render">
   <img src="https://img.shields.io/badge/database-Neon_Postgres-00E599?logo=postgresql&logoColor=white" alt="Neon Postgres">
@@ -62,7 +62,7 @@ For a single company you can also have your own AI model write a personal e-mail
 | [**JobSpy**](https://github.com/speedyapply/JobSpy) | Addresses printed in Indeed adverts. Off unless the server sets `CAREERS_OUTREACH_ADVERTS=true`: Indeed's terms do not allow automated searching | free |
 | **Your AI model** | Writes the single-company e-mails and follow-ups | your provider's |
 
-**Careful by design:** one e-mail per company, 15 a day unless you change it (at most 40), a pause between sends, no second e-mail to an address within 30 days without asking, nothing goes out with a `[bracket]` left to fill in, and a follow-up is suggested after a week without a reply. You are responsible for what you send and for the rules on unsolicited e-mail where you and the company are.
+**Careful by design:** one e-mail per company, 15 a day unless you change it (at most 100), a pause between sends, no second e-mail to an address within 30 days without asking, nothing goes out with a `[bracket]` left to fill in, and a follow-up is suggested after a week without a reply. You are responsible for what you send and for the rules on unsolicited e-mail where you and the company are.
 
 ## 🗺️ The diagrams
 
@@ -332,7 +332,7 @@ Makefile        everyday commands (make help)
 | **Mail & auth** | Gmail API (OAuth, read, archive, send) · Firebase Auth · Google Sign-In · SMTP alerts |
 | **Web** | React 18 · TypeScript (strict) · Vite · TanStack Query & Virtual · React Router · Radix UI · cmdk · Recharts · Sonner |
 | **Mobile** | Flutter ([separate repository](https://github.com/emelian-chkaira/ai-career-tracker-mobile)) |
-| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (354) · Vitest + Testing Library (43) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
+| **Quality** | Ruff · ESLint · Prettier · pytest on real Postgres (355) · Vitest + Testing Library (43) · architecture tests · Playwright end-to-end (8) · scripted screenshots and video |
 | **Ops** | Docker Compose · Caddy (HTTPS) · Render · Neon Postgres · Oracle Cloud free tier · GitHub Actions CI |
 
 ## 🌍 Deployment and CI/CD
@@ -442,7 +442,7 @@ Automatic runs search for internships in each country's own language (Praktikum,
 <summary><b>Tests, media and deployment</b></summary>
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q   # 354 tests on a real Postgres
+cd backend && .venv/bin/python -m pytest tests -q   # 355 tests on a real Postgres
 cd frontend && npx vitest run && npx playwright test # 42 unit tests, then 8 end-to-end (app must be running)
 make lint                                             # Ruff, ESLint, Prettier, as CI runs them (Node 20.19+)
 cd frontend && npm run media                         # re-make screenshots and the demo video

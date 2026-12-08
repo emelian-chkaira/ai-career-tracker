@@ -141,7 +141,7 @@ function Sending({ s }: { s: Status }) {
       </div>
       <label className="or-field">
         <span>Most e-mails per day (10 to 15 keeps your Gmail out of spam filters)</span>
-        <input type="number" min={1} max={40} value={cap} onChange={(e) => setCap(Number(e.target.value))} />
+        <input type="number" min={1} max={100} value={cap} onChange={(e) => setCap(Number(e.target.value))} />
       </label>
       <label className="or-field">
         <span>Signature, added under every e-mail</span>
